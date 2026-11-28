@@ -316,8 +316,8 @@ public sealed partial class MainWindowViewModel
             if (result is not null)
             {
                 RefreshEchoesCompanion(updateStatus: true);
-                AppendLog($"{EchoesTitle} prerequisites are ready. Mirthwood: {result}{Environment.NewLine}", "green");
-                MessageBox.Show($"Everything {EchoesTitle} needs is ready.\n\nMirthwood: {result}", EchoesTitle,
+                AppendLog($"{EchoesTitle} server prerequisites are ready. {result.GameNote}{Environment.NewLine}", "green");
+                MessageBox.Show($"Everything the {EchoesTitle} server needs is ready.\n\n{result.GameNote}", EchoesTitle,
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
@@ -332,16 +332,26 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    /// <summary>Returns the Mirthwood folder when every prerequisite is met; otherwise reports what is missing.</summary>
-    private async Task<string?> CheckEchoesInstallPrerequisitesAsync()
+    /// <summary>Server prerequisites and the optional game folder (null when absent or ambiguous).</summary>
+    private sealed record EchoesReadiness(string? GameDirectory, bool Ambiguous, bool Systemd)
+    {
+        public string GameNote => GameDirectory is not null
+            ? $"Mirthwood: {GameDirectory}"
+            : Ambiguous
+                ? "Several Mirthwood installations were found, so none was chosen. Echoes installs without the game; install it from one Steam library to play."
+                : "Mirthwood is not installed. Echoes installs and opens without it, but you cannot play until the game is installed and Echoes is reinstalled.";
+    }
+
+    /// <summary>
+    /// Returns readiness when every server prerequisite is met; otherwise reports what is missing.
+    /// The game is optional and never blocks the server.
+    /// </summary>
+    private async Task<EchoesReadiness?> CheckEchoesInstallPrerequisitesAsync()
     {
         SetEchoesStatus("Checking prerequisites...", ServerManagerItemViewModel.BusyColor);
         var missing = new List<string>();
-        var gameDirectory = MirthwoodEchoesService.FindGameDirectory();
-        if (gameDirectory is null)
-        {
-            missing.Add("Steam could not locate exactly one Mirthwood installation on a local drive. Install Mirthwood through Steam, then check again.");
-        }
+        var game = MirthwoodEchoesService.FindGame();
+        var systemd = false;
 
         missing.AddRange(MirthwoodEchoesService.CheckWindowsPrerequisites());
         try
@@ -352,7 +362,9 @@ public sealed partial class MainWindowViewModel
             }
             else
             {
-                missing.AddRange(await _echoesService.CheckLinuxPrerequisitesAsync(_shutdownCts.Token).ConfigureAwait(true));
+                var linux = await _echoesService.CheckLinuxPrerequisitesAsync(_shutdownCts.Token).ConfigureAwait(true);
+                missing.AddRange(linux.Missing);
+                systemd = linux.Systemd;
             }
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
@@ -362,7 +374,7 @@ public sealed partial class MainWindowViewModel
 
         if (missing.Count == 0)
         {
-            return gameDirectory;
+            return new EchoesReadiness(game.Directory, game.Ambiguous, systemd);
         }
 
         ReportEchoesPrerequisites(missing);
@@ -402,7 +414,14 @@ public sealed partial class MainWindowViewModel
         return dialog.ShowDialog() == true ? Path.GetFullPath(dialog.FileName) : null;
     }
 
-    private bool ConfirmEchoesInstall(EchoesChannel channel, string release, string gameDirectory)
+    /// <summary>Older full packages need both the game and systemd; say so instead of starting an install that fails.</summary>
+    private static string? EchoesPackageUnsupported(EchoesPackage package, EchoesReadiness readiness) =>
+        package.GameOptional ? null
+        : readiness.GameDirectory is null ? "This Echoes package needs Mirthwood installed. Choose a newer package to install the server without the game."
+        : !readiness.Systemd ? "This Echoes package needs systemd. Choose a newer package to install it in DwemerDistro."
+        : null;
+
+    private bool ConfirmEchoesInstall(EchoesChannel channel, string release, EchoesReadiness readiness, bool serverOnly)
     {
         var verb = IsEchoesInstalled ? "update" : "install";
         var version = $"{release} ({MirthwoodEchoesService.ChannelLabel(channel)})";
@@ -415,9 +434,12 @@ public sealed partial class MainWindowViewModel
         return MessageBox.Show(
             installedNote +
             $"This will {verb} {EchoesTitle} {version} using its own installer:\n\n" +
-            $"• the Echoes server, its PostgreSQL database and its systemd service inside {_wsl.DistroName}\n" +
+            $"• the Echoes server and its PostgreSQL database inside {_wsl.DistroName}" +
+            (readiness.Systemd ? ", with its systemd service\n" : ", run by the companion window (no systemd needed)\n") +
             "• the Windows companion and the Mirthwood: Echoes desktop shortcut\n" +
-            $"• the game module in {gameDirectory} (managed by the Echoes server)\n\n" +
+            (readiness.GameDirectory is null ? $"• no game files. {readiness.GameNote}\n\n"
+             : serverOnly ? $"• no game module: this server-only package cannot be played. Install the full package to play.\n\n"
+             : $"• the game module in {readiness.GameDirectory} (managed by the Echoes server)\n\n") +
             "Saves, provider settings and other mods are kept." + runningNote + "\n\nContinue?",
             EchoesTitle,
             MessageBoxButton.YesNo,
@@ -445,8 +467,8 @@ public sealed partial class MainWindowViewModel
         var reported = false;
         try
         {
-            var gameDirectory = await CheckEchoesInstallPrerequisitesAsync().ConfigureAwait(true);
-            if (gameDirectory is null)
+            var readiness = await CheckEchoesInstallPrerequisitesAsync().ConfigureAwait(true);
+            if (readiness is null)
             {
                 reported = true;
                 return;
@@ -470,7 +492,7 @@ public sealed partial class MainWindowViewModel
                     return;
                 }
 
-                if (!ConfirmEchoesInstall(release.Channel, release.Release, gameDirectory))
+                if (!ConfirmEchoesInstall(release.Channel, release.Release, readiness, serverOnly: false))
                 {
                     return;
                 }
@@ -500,7 +522,12 @@ public sealed partial class MainWindowViewModel
                     package = MirthwoodEchoesService.ValidatePackage(Path.GetDirectoryName(selected)!);
                 }
 
-                if (!ConfirmEchoesInstall(package.Channel, package.Release, gameDirectory))
+                if (EchoesPackageUnsupported(package, readiness) is { } unsupported)
+                {
+                    throw new InvalidDataException(unsupported);
+                }
+
+                if (!ConfirmEchoesInstall(package.Channel, package.Release, readiness, package.ServerOnly))
                 {
                     return;
                 }
@@ -510,7 +537,12 @@ public sealed partial class MainWindowViewModel
             SetEchoesStatus($"Installing {packageLabel}...", ServerManagerItemViewModel.BusyColor);
             AppendLog($"Installing {EchoesTitle} {packageLabel} into {_wsl.DistroName}...{Environment.NewLine}");
             LauncherLogService.Operation($"START Mirthwood: Echoes installer {packageLabel}; distro {_wsl.DistroName}");
-            var result = await _echoesService.RunInstallerAsync(package, gameDirectory, line => AppendLog(line), _shutdownCts.Token)
+            if (EchoesPackageUnsupported(package, readiness) is { } unsupportedPackage)
+            {
+                throw new InvalidDataException(unsupportedPackage);
+            }
+
+            var result = await _echoesService.RunInstallerAsync(package, readiness.GameDirectory, line => AppendLog(line), _shutdownCts.Token)
                 .ConfigureAwait(true);
             LauncherLogService.Operation($"END Mirthwood: Echoes installer; exit code {result.ExitCode}");
             if (!result.Succeeded)
@@ -527,6 +559,12 @@ public sealed partial class MainWindowViewModel
             SetInstalledEchoesBranch(package.Channel);
             reported = true;
             AppendLog($"{EchoesTitle} {packageLabel} is installed. Open it from here or the desktop shortcut.{Environment.NewLine}", "green");
+            if (readiness.GameDirectory is null || package.ServerOnly)
+            {
+                AppendLog((package.ServerOnly && readiness.GameDirectory is not null
+                    ? "This server-only package has no game module, so Start Game stays unavailable. Install the full package to play."
+                    : readiness.GameNote) + Environment.NewLine, "yellow");
+            }
         }
         catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
         {
