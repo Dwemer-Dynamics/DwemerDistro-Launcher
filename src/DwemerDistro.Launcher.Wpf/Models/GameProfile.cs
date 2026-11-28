@@ -51,7 +51,7 @@ public sealed record GameProfile(
                 "pack://application:,,,/Assets/ReignLogo.png",
                 "pack://application:,,,/Assets/ReignLogo.png",
                 "pack://application:,,,/Assets/GameCenter/reign-icon.png"),
-            // Installed and opened through its own Windows companion, not ddistro_server.
+            // Installed through its own package installer and opened in the browser, not through ddistro_server.
             new GameProfile(
                 "ECHOES", "Mirthwood: Echoes", "Mirthwood",
                 "Remembered conversations and voiced replies with Mirthwood's residents.",

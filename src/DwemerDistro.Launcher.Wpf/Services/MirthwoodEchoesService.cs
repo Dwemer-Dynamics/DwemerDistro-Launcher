@@ -47,13 +47,28 @@ public sealed record EchoesGameSearch(string? Directory, bool Ambiguous);
 /// <summary>Distro probe result. Systemd is false when PID 1 is another init; the Echoes runtime helper then supervises.</summary>
 public sealed record EchoesLinuxCheck(IReadOnlyList<string> Missing, bool Systemd);
 
+/// <summary>
+/// How the installed release runs, from its own capability report (contract v1). Browser: DwemerDistro starts
+/// the page and it opens in the default browser. Systemd and Companion (a pre-browser release) still run
+/// from the Windows companion window. The version number alone never decides this.
+/// </summary>
+public enum EchoesRuntimeKind { Browser, Systemd, Companion, NotInstalled, Unchecked }
+
+public sealed record EchoesRuntimeCapability(EchoesRuntimeKind Kind, string Detail);
+
+public enum EchoesWebStartOutcome { Ready, Systemd, CompanionSession, Failed }
+
+public sealed record EchoesWebStartResult(EchoesWebStartOutcome Outcome, string Detail);
+
 /// <summary>A published (never draft) GitHub release of one channel carrying its server package asset.</summary>
 public sealed record EchoesRelease(EchoesChannel Channel, string Tag, string Version, string Release, string AssetName, string DownloadUrl, long Size, string? Sha256);
 
 /// <summary>
-/// Installs Mirthwood: Echoes through its own package installer and opens its Windows companion.
-/// The companion owns the Echoes services: it starts them while its window is open and stops them on
-/// minimise or close, so nothing here ever starts or stops <c>mirthwood-echoes.service</c> itself.
+/// Installs Mirthwood: Echoes through its own package installer and opens it. A browser-capable release
+/// (contract v1) runs as an ordinary DwemerDistro web page: the launcher asks its root helper for an idempotent
+/// <c>web start</c> and opens the page in the default browser. Systemd distros and pre-browser releases keep
+/// the Windows companion, which owns the services while its window is open. Nothing here ever starts or stops
+/// <c>mirthwood-echoes.service</c> or the backend itself.
 /// Release discovery reads only the public, unauthenticated release list, which never includes drafts;
 /// drafts are filtered again anyway and no credentials are involved.
 /// </summary>
@@ -69,6 +84,9 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
     internal const string ReleaseDownloadPrefix = "https://github.com/Dwemer-Dynamics/mirthwood-echoes/releases/download/";
     internal const string DotNetDownloadUrl = "https://dotnet.microsoft.com/download/dotnet/10.0";
     internal const string WebView2DownloadUrl = "https://developer.microsoft.com/microsoft-edge/webview2/";
+    internal const string InstalledRoot = "/opt/mirthwood-echoes/current";
+    public const string WebUiUrl = "http://127.0.0.1:17841/";
+    internal const string WebRuntimeUrl = WebUiUrl + "api/control/runtime";
     private const long DownloadLimit = 2L * 1024 * 1024 * 1024;
     private const long ExtractLimit = 6L * 1024 * 1024 * 1024;
     private const int EntryLimit = 50000;
@@ -232,6 +250,167 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
             WorkingDirectory = companion.Directory
         };
         using var _ = Process.Start(startInfo) ?? throw new InvalidOperationException("Windows did not start the Mirthwood: Echoes companion.");
+    }
+
+    // --- Browser runtime (contract v1) ------------------------------------------------------
+
+    /// <summary>
+    /// Probes the installed release as root, reading nothing but its files and its own capability report.
+    /// A raw literal keeps the source's line endings, so it is normalised to LF as for the prerequisite probe.
+    /// </summary>
+    internal static readonly string RuntimeCapabilityScript = $"""
+        root={InstalledRoot}
+        if [ ! -f "$root/echoes-runtime.py" ] || ! grep -Eq '"id"[[:space:]]*:[[:space:]]*"{ModId}"' "$root/bundle/manifest.json" 2>/dev/null; then echo ECHOES_NOT_INSTALLED; exit 0; fi
+        if caps=$(/usr/bin/python3 -I -B "$root/echoes-runtime.py" capabilities 2>/dev/null); then printf 'ECHOES_CAPABILITIES %s\n' "$caps"; else echo ECHOES_NO_WEB; fi
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// The helper waits up to 45 seconds for the page; a cold distro start comes on top, and a hung
+    /// distro must not hold the panel busy forever.
+    /// </summary>
+    internal static readonly TimeSpan WebStartTimeout = TimeSpan.FromSeconds(120);
+
+    /// <summary>Reads the installed release and its capability report; never starts anything.</summary>
+    public async Task<EchoesRuntimeCapability> GetRuntimeCapabilityAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(LinuxPrerequisiteTimeout);
+        try
+        {
+            var result = await wsl.RunWslAsync(
+                    ["-d", wsl.DistroName, "-u", "root", "--exec", "/bin/sh", "-c", RuntimeCapabilityScript], null, timeout.Token)
+                .ConfigureAwait(false);
+            return ParseRuntimeCapability(result);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.Unchecked,
+                $"The {wsl.DistroName} distro did not answer within {LinuxPrerequisiteTimeout.TotalMinutes:0} minutes.");
+        }
+    }
+
+    /// <summary>
+    /// Browser runtime only when the helper's capability line matches contract 1 exactly. A pre-browser
+    /// helper, or any report that disagrees, counts as the companion runtime; an unreadable probe is Unchecked.
+    /// </summary>
+    internal static EchoesRuntimeCapability ParseRuntimeCapability(Models.CommandResult result)
+    {
+        var lines = (result.StandardOutput ?? string.Empty).Split('\n').Select(line => line.Trim()).ToArray();
+        if (!result.Succeeded)
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.Unchecked, DescribeProbeFailure(result.StandardError + "\n" + result.StandardOutput));
+        }
+
+        if (lines.Contains("ECHOES_NOT_INSTALLED"))
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.NotInstalled, string.Empty);
+        }
+
+        if (lines.Contains("ECHOES_NO_WEB"))
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
+        }
+
+        const string prefix = "ECHOES_CAPABILITIES ";
+        if (lines.FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal)) is not { } line)
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.Unchecked, DescribeProbeFailure(result.StandardOutput));
+        }
+
+        try
+        {
+            using var capabilities = JsonDocument.Parse(line[prefix.Length..]);
+            var root = capabilities.RootElement;
+            var current = root.ValueKind == JsonValueKind.Object
+                          && ReadString(root, "application") == ModId
+                          && root.TryGetProperty("contract", out var contract) && contract.ValueKind == JsonValueKind.Number
+                          && contract.TryGetInt32(out var version) && version == 1;
+            if (!current)
+            {
+                return new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
+            }
+
+            // On systemd the helper reports web:false, systemd:true; the release is current, the service owns the page.
+            if (root.TryGetProperty("systemd", out var systemd) && systemd.ValueKind == JsonValueKind.True)
+            {
+                return new EchoesRuntimeCapability(EchoesRuntimeKind.Systemd, string.Empty);
+            }
+
+            return root.TryGetProperty("web", out var web) && web.ValueKind == JsonValueKind.True
+                   && systemd.ValueKind == JsonValueKind.False
+                ? new EchoesRuntimeCapability(EchoesRuntimeKind.Browser, string.Empty)
+                : new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
+        }
+        catch (JsonException)
+        {
+            return new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
+        }
+    }
+
+    /// <summary>Idempotent <c>web start</c> as root; the helper itself waits until the page reports browser mode.</summary>
+    public async Task<EchoesWebStartResult> StartWebRuntimeAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(WebStartTimeout);
+        try
+        {
+            var result = await wsl.RunWslAsync(
+                    ["-d", wsl.DistroName, "-u", "root", "--exec", "/usr/bin/python3", "-I", "-B", InstalledRoot + "/echoes-runtime.py", "web", "start"],
+                    null,
+                    timeout.Token)
+                .ConfigureAwait(false);
+            return ParseWebStart(result);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new EchoesWebStartResult(EchoesWebStartOutcome.Failed,
+                $"The {wsl.DistroName} distro did not finish starting the page within {WebStartTimeout.TotalSeconds:0} seconds.");
+        }
+    }
+
+    /// <summary>Contract exit codes: 0 ready, 2 systemd, 4 a desktop companion session holds the runtime, anything else failed.</summary>
+    internal static EchoesWebStartResult ParseWebStart(Models.CommandResult result) => result.ExitCode switch
+    {
+        0 => new EchoesWebStartResult(EchoesWebStartOutcome.Ready, string.Empty),
+        2 => new EchoesWebStartResult(EchoesWebStartOutcome.Systemd, string.Empty),
+        4 => new EchoesWebStartResult(EchoesWebStartOutcome.CompanionSession, string.Empty),
+        _ => new EchoesWebStartResult(EchoesWebStartOutcome.Failed, DescribeProbeFailure(result.StandardError + "\n" + result.StandardOutput))
+    };
+
+    /// <summary>
+    /// The page serves this distro's browser runtime: <c>/api/control/runtime</c> names Echoes in browser mode.
+    /// A desktop-mode or pre-contract console is not opened in a browser.
+    /// </summary>
+    public static async Task<bool> IsWebRuntimeReadyAsync(HttpClient http, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, WebRuntimeUrl);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > MetadataLimit)
+            {
+                return false;
+            }
+
+            return IsBrowserRuntimeReport(await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsBrowserRuntimeReport(byte[] json)
+    {
+        try
+        {
+            using var report = JsonDocument.Parse(json);
+            return ReadString(report.RootElement, "application") == ModId && ReadString(report.RootElement, "mode") == "browser";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The companion's product version: X.Y.Z for Main, X.Y.Z-beta.N for Beta (build metadata dropped).</summary>

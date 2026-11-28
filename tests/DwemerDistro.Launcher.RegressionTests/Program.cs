@@ -582,7 +582,7 @@ try
     Assert(gameCatalog.Select(game => game.Key).SequenceEqual(["CHIM", "LORKHAN", "DIALECTIC", "STOBE", "REIGN", "ECHOES"]),
         "The game rail must use the dashboard product order.");
     Assert(ServerManagementService.TryParseGameKey("ECHOES") is null,
-        "Mirthwood: Echoes installs through its own companion, never through ddistro_server or Quickstart.");
+        "Mirthwood: Echoes installs through its own package installer, never through ddistro_server or Quickstart.");
 
     // --- Mirthwood: Echoes package, release and companion handling ---------------------------
     {
@@ -932,7 +932,7 @@ try
     Assert(gameCatalog.Where(game => game.Key != "ECHOES").All(game => MainWindowViewModel.ResolveServerWebPageUrl(game.Key) is not null),
         "Every server-managed game profile on the rail must resolve to a webpage URL.");
     Assert(MainWindowViewModel.ResolveServerWebPageUrl("ECHOES") is null && MainWindowViewModel.ResolveNexusPageUrl("ECHOES") is null,
-        "Mirthwood: Echoes opens only through its companion window: no browser webpage and no Nexus page.");
+        "Mirthwood: Echoes opens its webpage through its own runtime check, not the shared server webpage map, and has no Nexus page.");
     Assert(MainWindowViewModel.ResolveNexusPageUrl("CHIM") == "https://www.nexusmods.com/skyrimspecialedition/mods/126330?tab=files"
            && MainWindowViewModel.ResolveNexusPageUrl("STOBE") == "https://www.nexusmods.com/kenshi/mods/1891?tab=files"
            && MainWindowViewModel.ResolveNexusPageUrl("DIALECTIC") == "https://www.nexusmods.com/newvegas/mods/99233?tab=files",
