@@ -32,8 +32,20 @@ public sealed record EchoesCompanionScan(EchoesCompanion? Match, string? OtherDi
 /// <summary>
 /// A validated Mirthwood: Echoes server package folder (the one Update-Server.ps1 installs from).
 /// Version is the numeric module version; Release adds the Beta label (X.Y.Z-beta.N).
+/// Kind is "full" or "server-only" for packages that install without the game or systemd, and null for
+/// older full packages, which need both.
 /// </summary>
-public sealed record EchoesPackage(string Root, string Version, EchoesChannel Channel, string Release);
+public sealed record EchoesPackage(string Root, string Version, EchoesChannel Channel, string Release, string? Kind = null)
+{
+    public bool GameOptional => Kind is not null;
+    public bool ServerOnly => Kind == "server-only";
+}
+
+/// <summary>Optional Steam discovery: Directory is set only for exactly one installation; Ambiguous when several qualify.</summary>
+public sealed record EchoesGameSearch(string? Directory, bool Ambiguous);
+
+/// <summary>Distro probe result. Systemd is false when PID 1 is another init; the Echoes runtime helper then supervises.</summary>
+public sealed record EchoesLinuxCheck(IReadOnlyList<string> Missing, bool Systemd);
 
 /// <summary>A published (never draft) GitHub release of one channel carrying its server package asset.</summary>
 public sealed record EchoesRelease(EchoesChannel Channel, string Tag, string Version, string Release, string AssetName, string DownloadUrl, long Size, string? Sha256);
@@ -87,8 +99,8 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
     // A raw literal keeps the source file's line endings; a CRLF checkout (core.autocrlf) would hand
     // /bin/sh "do\r" and the probe would never reach its sentinel, so the script is normalised to LF.
     internal static readonly string LinuxPrerequisiteScript = """
-        [ -d /run/systemd/system ] || echo "MISSING systemd"
-        for tool in dotnet psql curl python3 flock sudo visudo systemd-run runuser useradd sha256sum; do
+        if [ -d /run/systemd/system ]; then echo "SUPERVISOR systemd"; supervisor=systemd-run; else echo "SUPERVISOR direct"; supervisor=start-stop-daemon; fi
+        for tool in dotnet psql curl python3 flock sudo visudo "$supervisor" runuser useradd sha256sum; do
             command -v "$tool" >/dev/null 2>&1 || echo "MISSING $tool"
         done
         if [ -x /usr/bin/dotnet ]; then
@@ -96,7 +108,11 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
         else
             echo "MISSING usr-bin-dotnet"
         fi
-        [ -d /run/systemd/system ] && { systemctl cat postgresql.service >/dev/null 2>&1 || echo "MISSING postgresql-service"; }
+        if [ -d /run/systemd/system ]; then
+            systemctl cat postgresql.service >/dev/null 2>&1 || echo "MISSING postgresql-service"
+        elif command -v psql >/dev/null 2>&1; then
+            runuser -u postgres -- psql -Atqc 'SELECT 1' >/dev/null 2>&1 || echo "MISSING postgresql-running"
+        fi
         echo "ECHOES_PREREQUISITES_CHECKED"
         """.ReplaceLineEndings("\n");
 
@@ -238,12 +254,15 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
     // --- Windows prerequisites --------------------------------------------------------------
 
     /// <summary>Single Steam library folder that holds Mirthwood, or null when none or several qualify.</summary>
-    public static string? FindGameDirectory()
+    public static string? FindGameDirectory() => FindGame().Directory;
+
+    /// <summary>Optional Steam discovery. Echoes does not need the game, and several installations are never auto-chosen.</summary>
+    public static EchoesGameSearch FindGame()
     {
         if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is not string steam ||
             string.IsNullOrWhiteSpace(steam))
         {
-            return null;
+            return new EchoesGameSearch(null, false);
         }
 
         var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(steam) };
@@ -289,7 +308,7 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
             }
         }
 
-        return found.Count == 1 ? found.First() : null;
+        return new EchoesGameSearch(found.Count == 1 ? found.First() : null, found.Count > 1);
     }
 
     /// <summary>The installer converts paths to /mnt/&lt;drive&gt;, so only local drive-letter folders qualify.</summary>
@@ -357,7 +376,7 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
     // --- Distro prerequisites ---------------------------------------------------------------
 
     /// <summary>Runs the read-only distro probe. The probe runs as root because the installer does.</summary>
-    public async Task<IReadOnlyList<string>> CheckLinuxPrerequisitesAsync(CancellationToken cancellationToken = default)
+    public async Task<EchoesLinuxCheck> CheckLinuxPrerequisitesAsync(CancellationToken cancellationToken = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(LinuxPrerequisiteTimeout);
@@ -372,12 +391,15 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return [$"The {wsl.DistroName} distro did not answer the prerequisite check within {LinuxPrerequisiteTimeout.TotalMinutes:0} minutes. " +
-                    "Make sure DwemerDistro starts, then check again."];
+            return new EchoesLinuxCheck([$"The {wsl.DistroName} distro did not answer the prerequisite check within {LinuxPrerequisiteTimeout.TotalMinutes:0} minutes. " +
+                    "Make sure DwemerDistro starts, then check again."], false);
         }
 
-        return ParseLinuxPrerequisites(result, wsl.DistroName);
+        return new EchoesLinuxCheck(ParseLinuxPrerequisites(result, wsl.DistroName), UsesSystemd(result.StandardOutput));
     }
+
+    internal static bool UsesSystemd(string? output) =>
+        (output ?? string.Empty).Split('\n').Any(line => line.Trim() == "SUPERVISOR systemd");
 
     /// <summary>
     /// A failed probe never passes, even when its sentinel was printed: the exit code decides first. The
@@ -425,6 +447,16 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
             messages.Add($"systemd is not running in {distro}. Mirthwood: Echoes runs its server as a systemd service.");
         }
 
+        if (missing.Contains("start-stop-daemon"))
+        {
+            messages.Add($"{distro} does not run systemd and is missing 'start-stop-daemon', which Mirthwood: Echoes uses instead. Run Update Distro in Settings, then check again.");
+        }
+
+        if (missing.Contains("postgresql-running"))
+        {
+            messages.Add($"PostgreSQL is not running in {distro}. Start DwemerDistro so its database is online, then check again.");
+        }
+
         if (missing.Contains("dotnet") || missing.Contains("usr-bin-dotnet") || missing.Contains("aspnetcore-10"))
         {
             messages.Add($"The .NET 10 ASP.NET Core Runtime is not installed at /usr/bin/dotnet in {distro}. " +
@@ -436,7 +468,7 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
             messages.Add($"PostgreSQL is not available in {distro}. Run Update Distro in Settings, then check again.");
         }
 
-        foreach (var tool in missing.Where(token => token is not ("systemd" or "dotnet" or "usr-bin-dotnet" or "aspnetcore-10" or "psql" or "postgresql-service")).Order(StringComparer.Ordinal))
+        foreach (var tool in missing.Where(token => token is not ("systemd" or "start-stop-daemon" or "postgresql-running" or "dotnet" or "usr-bin-dotnet" or "aspnetcore-10" or "psql" or "postgresql-service")).Order(StringComparer.Ordinal))
         {
             messages.Add($"{distro} is missing the installer tool '{DisplayName(tool)}'. Run Update Distro in Settings, then check again.");
         }
@@ -861,7 +893,24 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
 
         var channel = ParsePackageChannel(manifest.RootElement, version)
             ?? throw new InvalidDataException("The Mirthwood: Echoes package has an invalid release channel or label.");
-        return new EchoesPackage(root, version, channel.Channel, channel.Release);
+        // A package that declares its kind installs without the game or systemd and carries the runtime helper.
+        string? kind = null;
+        if (manifest.RootElement.TryGetProperty("package", out var kindValue))
+        {
+            kind = kindValue.ValueKind == JsonValueKind.String ? kindValue.GetString() : null;
+            if (kind is not ("full" or "server-only"))
+            {
+                throw new InvalidDataException("The Mirthwood: Echoes package declares an unknown package kind.");
+            }
+
+            var helper = Path.Combine(root, "app", "echoes-runtime.py");
+            if (!File.Exists(helper) || IsReparsePoint(helper))
+            {
+                throw new InvalidDataException("The Mirthwood: Echoes package is incomplete: app/echoes-runtime.py is missing.");
+            }
+        }
+
+        return new EchoesPackage(root, version, channel.Channel, channel.Release, kind);
     }
 
     /// <summary>
@@ -905,20 +954,20 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
 
     /// <summary>
     /// The package's own updater, always with this launcher's distro (its default names another distro)
-    /// and the Steam folder chosen here. Saves keep the updater's default location.
+    /// and the Steam folder chosen here, or -NoGame when there is none. Saves keep the updater's default location.
     /// </summary>
-    internal static string[] BuildInstallerArguments(EchoesPackage package, string distro, string gameDirectory) =>
+    internal static string[] BuildInstallerArguments(EchoesPackage package, string distro, string? gameDirectory) =>
     [
         "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
         "-File", Path.Combine(package.Root, "Update-Server.ps1"),
         "-Package", package.Root,
         "-Distro", distro,
-        "-GameDir", gameDirectory
+        .. gameDirectory is null ? ["-NoGame"] : new[] { "-GameDir", gameDirectory }
     ];
 
     public Task<Models.CommandResult> RunInstallerAsync(
         EchoesPackage package,
-        string gameDirectory,
+        string? gameDirectory,
         Action<string>? output = null,
         CancellationToken cancellationToken = default)
     {

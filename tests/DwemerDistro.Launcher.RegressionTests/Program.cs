@@ -593,6 +593,10 @@ try
                && installerArgs.SkipWhile(arg => arg != "-File").Skip(1).First() == @"C:\Echoes\pkg\Update-Server.ps1"
                && !installerArgs.Contains("ReignServer"),
             "The Echoes updater must always target the launcher's own distro, never its ReignServer default.");
+        var noGameArgs = MirthwoodEchoesService.BuildInstallerArguments(echoesPackage with { Kind = "server-only" }, LauncherConstants.DistroName, null);
+        Assert(noGameArgs.Contains("-NoGame") && !noGameArgs.Contains("-GameDir") && !noGameArgs.Contains("")
+               && installerArgs.Contains("-GameDir") && !installerArgs.Contains("-NoGame"),
+            "Without a game the Echoes updater gets -NoGame, never an empty or guessed -GameDir.");
         Assert(MirthwoodEchoesService.IsSafeEntryName("launcher/Mirthwood.Echoes.Play.exe")
                && MirthwoodEchoesService.IsSafeEntryName("app/bundle/.doorstop_version")
                && MirthwoodEchoesService.IsSafeEntryName("pkg/app/")
@@ -691,6 +695,14 @@ try
                && failedProbe.Contains("exit code 1: Error boom", StringComparison.Ordinal)
                && MirthwoodEchoesService.DescribeProbeFailure(new string('x', 5000)).Length <= 301,
             "A failed Echoes distro probe must never pass, even with its sentinel, and its diagnostics must stay bounded; the probe script must be LF-only.");
+        Assert(MirthwoodEchoesService.ParseLinuxPrerequisites("SUPERVISOR direct\nECHOES_PREREQUISITES_CHECKED\n", "Distro").Count == 0
+               && !MirthwoodEchoesService.UsesSystemd("SUPERVISOR direct\nECHOES_PREREQUISITES_CHECKED\n")
+               && MirthwoodEchoesService.UsesSystemd("SUPERVISOR systemd\nECHOES_PREREQUISITES_CHECKED\n")
+               && MirthwoodEchoesService.ParseLinuxPrerequisites("SUPERVISOR direct\nMISSING start-stop-daemon\nMISSING postgresql-running\nECHOES_PREREQUISITES_CHECKED\n", "Distro") is [var noSupervisor, var noDatabase]
+               && noSupervisor.Contains("start-stop-daemon", StringComparison.Ordinal)
+               && noDatabase.Contains("PostgreSQL is not running", StringComparison.Ordinal)
+               && !MirthwoodEchoesService.LinuxPrerequisiteScript.Contains("MISSING systemd", StringComparison.Ordinal),
+            "A distro without systemd passes when the Echoes runtime helper's tools and a running PostgreSQL are present.");
         Assert(MainWindowViewModel.FindEchoesOwnerConflict([], LauncherConstants.DistroName) is null
                && MainWindowViewModel.FindEchoesOwnerConflict([LauncherConstants.DistroName.ToLowerInvariant()], LauncherConstants.DistroName) is null
                && MainWindowViewModel.FindEchoesOwnerConflict([LauncherConstants.DistroName, null], LauncherConstants.DistroName) == MainWindowViewModel.EchoesOwnerConflict.Unknown
@@ -748,6 +760,25 @@ try
             try { MirthwoodEchoesService.ValidatePackage(extracted.Root); }
             catch (InvalidDataException) { identityRefused = true; }
             Assert(identityRefused, "A package whose manifest does not name Mirthwood: Echoes exactly must be refused.");
+            static string? EchoesKind(string root, string kind)
+            {
+                File.WriteAllText(Path.Combine(root, "app", "bundle", "manifest.json"),
+                    "{\"id\":\"mirthwood-echoes\",\"name\":\"Mirthwood: Echoes\",\"version\":\"0.9.0\"" + kind + "}");
+                try { return MirthwoodEchoesService.ValidatePackage(root).Kind ?? "legacy"; }
+                catch (InvalidDataException) { return null; }
+            }
+
+            var helperPath = Path.Combine(extracted.Root, "app", "echoes-runtime.py");
+            var kindWithoutHelper = EchoesKind(extracted.Root, ",\"package\":\"server-only\"");
+            File.WriteAllText(helperPath, "x");
+            Assert(kindWithoutHelper is null
+                   && EchoesKind(extracted.Root, ",\"package\":\"server-only\"") == "server-only"
+                   && EchoesKind(extracted.Root, ",\"package\":\"full\"") == "full"
+                   && EchoesKind(extracted.Root, "") == "legacy"
+                   && EchoesKind(extracted.Root, ",\"package\":\"game\"") is null
+                   && EchoesKind(extracted.Root, ",\"package\":null") is null,
+                "A package kind must be full or server-only with its runtime helper; an older package without one stays a legacy full package.");
+            File.Delete(helperPath);
             Assert(extracted is { Channel: EchoesChannel.Main, Release: "0.9.0" },
                 "A 0.9.0 manifest without channel fields is a Main release of its version.");
 
