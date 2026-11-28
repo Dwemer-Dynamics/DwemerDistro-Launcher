@@ -321,19 +321,25 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
         {
             using var capabilities = JsonDocument.Parse(line[prefix.Length..]);
             var root = capabilities.RootElement;
-            var browser = root.ValueKind == JsonValueKind.Object
+            var current = root.ValueKind == JsonValueKind.Object
                           && ReadString(root, "application") == ModId
                           && root.TryGetProperty("contract", out var contract) && contract.ValueKind == JsonValueKind.Number
-                          && contract.TryGetInt32(out var version) && version == 1
-                          && root.TryGetProperty("web", out var web) && web.ValueKind == JsonValueKind.True;
-            if (!browser)
+                          && contract.TryGetInt32(out var version) && version == 1;
+            if (!current)
             {
                 return new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
             }
 
-            return root.TryGetProperty("systemd", out var systemd) && systemd.ValueKind == JsonValueKind.False
+            // On systemd the helper reports web:false, systemd:true; the release is current, the service owns the page.
+            if (root.TryGetProperty("systemd", out var systemd) && systemd.ValueKind == JsonValueKind.True)
+            {
+                return new EchoesRuntimeCapability(EchoesRuntimeKind.Systemd, string.Empty);
+            }
+
+            return root.TryGetProperty("web", out var web) && web.ValueKind == JsonValueKind.True
+                   && systemd.ValueKind == JsonValueKind.False
                 ? new EchoesRuntimeCapability(EchoesRuntimeKind.Browser, string.Empty)
-                : new EchoesRuntimeCapability(EchoesRuntimeKind.Systemd, string.Empty);
+                : new EchoesRuntimeCapability(EchoesRuntimeKind.Companion, string.Empty);
         }
         catch (JsonException)
         {

@@ -617,7 +617,7 @@ public sealed partial class MainWindowViewModel
         var verb = IsEchoesInstalled ? "update" : "install";
         var version = $"{release} ({MirthwoodEchoesService.ChannelLabel(channel)})";
         var runningNote = MirthwoodEchoesService.IsCompanionRunning()
-            ? "\n\nA companion window is open. Finish your session first; the webpage starts after the companion closes."
+            ? "\n\nA companion window is open. Finish your session first, then use Open ECHOES after the companion closes."
             : string.Empty;
         var installedNote = _echoesCompanion is { } installed
             ? $"Installed now: {DescribeEchoesRelease(installed) ?? "unknown version"}.\n\n"
