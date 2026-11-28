@@ -87,7 +87,7 @@ public sealed partial class MainWindowViewModel
     internal static string ToEchoesBranch(EchoesChannel channel) => channel == EchoesChannel.Beta ? "Dev" : "Main";
 
     /// <summary>The installed panel's release action, naming the selected channel.</summary>
-    public string EchoesReleaseActionText => $"Update ECHOEs to latest {MirthwoodEchoesService.ChannelLabel(SelectedEchoesChannel)}";
+    public string EchoesReleaseActionText => $"Update ECHOES to latest {MirthwoodEchoesService.ChannelLabel(SelectedEchoesChannel)}";
 
     public string EchoesReleaseHelpText => SelectedEchoesChannel == EchoesChannel.Beta
         ? "Download the newest published Beta prerelease of Mirthwood: Echoes and install it. Main releases are not used. Saves, settings and other mods are kept."
