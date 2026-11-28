@@ -828,17 +828,17 @@ try
             if (Directory.Exists(echoesRoot)) Directory.Delete(echoesRoot, true);
         }
     }
-    // ECHOEs action labels and the release choice: "Dev" is announced as Beta, and the installed channel is named.
+    // ECHOES action labels and the release choice: "Dev" is announced as Beta, and the installed channel is named.
     Assert(gameCatalog.Single(game => game.Key == "ECHOES") is { Name: "Mirthwood: Echoes", GameTitle: "Mirthwood" }
            && MirthwoodEchoesService.ProductName == "Mirthwood: Echoes" && MirthwoodEchoesService.ModId == "mirthwood-echoes",
-        "Only the ECHOEs action labels are short; the product identity stays Mirthwood: Echoes.");
+        "Only the ECHOES action labels are short; the product identity stays Mirthwood: Echoes.");
     Assert(MainWindowViewModel.ToEchoesChannel("Main") == EchoesChannel.Main
            && MainWindowViewModel.ToEchoesChannel("Dev") == EchoesChannel.Beta
            && MainWindowViewModel.ToEchoesChannel(null) == EchoesChannel.Main
            && MainWindowViewModel.ToEchoesBranch(EchoesChannel.Beta) == "Dev"
            && ServerManagementService.ToBranchDisplayName(MainWindowViewModel.ToEchoesBranch(EchoesChannel.Beta)) == "Beta"
            && ServerManagementService.ToBranchDisplayName(MainWindowViewModel.ToEchoesBranch(EchoesChannel.Main)) == "Main",
-        "The ECHOEs release choice must read Main and Beta, as for the other Main/Beta servers.");
+        "The ECHOES release choice must read Main and Beta, as for the other Main/Beta servers.");
     Assert(MainWindowViewModel.DescribeInstalledEchoes(new EchoesCompanion("d", "e", "0.9.0")) == "Installed 0.9.0 (Main)"
            && MainWindowViewModel.DescribeInstalledEchoes(new EchoesCompanion("d", "e", "0.9.0-beta.2")) == "Installed 0.9.0-beta.2 (Beta)"
            && MainWindowViewModel.DescribeInstalledEchoes(new EchoesCompanion("d", "e", null)) == "Installed"
@@ -848,7 +848,7 @@ try
            && MirthwoodEchoesService.NormalizeRelease(null) is null
            && MainWindowViewModel.DescribeMissingEchoesRelease(EchoesChannel.Beta).Contains("No published Beta release", StringComparison.Ordinal)
            && MainWindowViewModel.DescribeMissingEchoesRelease(EchoesChannel.Main).Contains("No published Main release", StringComparison.Ordinal),
-        "The ECHOEs status must name the installed release and channel truthfully, and a missing channel must be named.");
+        "The ECHOES status must name the installed release and channel truthfully, and a missing channel must be named.");
 
     Assert(ServerManagementService.ToProductToken(ServerProduct.Lorkhan) == "lorkhan"
            && ServerManagementService.ParseProduct("lorkhan") == ServerProduct.Lorkhan
