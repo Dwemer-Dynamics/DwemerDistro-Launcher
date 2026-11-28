@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -10,9 +11,10 @@ using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 namespace DwemerDistro.Launcher.Wpf.ViewModels;
 
 /// <summary>
-/// The Mirthwood: Echoes panel. Echoes ships its own package installer and a Windows companion that
-/// owns the Echoes services for as long as its window is open, so this panel only installs packages
-/// and opens that companion. The generic server controls never start or stop Echoes.
+/// The Mirthwood: Echoes panel. Echoes ships its own package installer. A browser-capable release runs as an
+/// ordinary DwemerDistro web page, which this panel starts through the release's root helper and opens in the
+/// default browser, as for the other mods. Systemd distros and older releases keep the Windows companion.
+/// The generic server controls never start or stop the Echoes backend.
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
@@ -26,7 +28,7 @@ public sealed partial class MainWindowViewModel
     private string _selectedEchoesBranch = "Main";
     private bool _echoesBranchChosen;
 
-    public RelayCommand OpenEchoesCommand { get; private set; } = null!;
+    public AsyncRelayCommand OpenEchoesCommand { get; private set; } = null!;
     public AsyncRelayCommand InstallEchoesReleaseCommand { get; private set; } = null!;
     public AsyncRelayCommand InstallEchoesPackageCommand { get; private set; } = null!;
     public AsyncRelayCommand CheckEchoesPrerequisitesCommand { get; private set; } = null!;
@@ -102,7 +104,7 @@ public sealed partial class MainWindowViewModel
     private void InitializeMirthwoodEchoes()
     {
         _echoesService = new MirthwoodEchoesService(_processRunner, _wsl);
-        OpenEchoesCommand = new RelayCommand(OpenEchoes, CanOpenEchoes);
+        OpenEchoesCommand = new AsyncRelayCommand(OpenEchoesAsync, CanOpenEchoes);
         InstallEchoesReleaseCommand = new AsyncRelayCommand(() => InstallEchoesAsync(fromRelease: true), CanStartEchoesOperation);
         InstallEchoesPackageCommand = new AsyncRelayCommand(() => InstallEchoesAsync(fromRelease: false), CanStartEchoesOperation);
         CheckEchoesPrerequisitesCommand = new AsyncRelayCommand(CheckEchoesPrerequisitesAsync, CanStartEchoesOperation);
@@ -111,8 +113,8 @@ public sealed partial class MainWindowViewModel
 
     /// <summary>
     /// The full distro write gate: no upgrade, distro update, component or server install, custom mod or
-    /// assistant file change, and no exclusive maintenance. Opening counts too, because the companion
-    /// starts the Echoes service and PostgreSQL inside the distro.
+    /// assistant file change, and no exclusive maintenance. Opening counts too, because it starts the Echoes
+    /// web runtime (or the companion starts its service) inside the distro.
     /// </summary>
     private bool IsEchoesDistroGateOpen() => IsComponentInteractionEnabled && !IsLiveFileMutationInProgress;
 
@@ -231,9 +233,14 @@ public sealed partial class MainWindowViewModel
         IsEchoesBusy = false;
     }
 
-    private void OpenEchoes()
+    /// <summary>
+    /// Opens the Echoes webpage in the default browser, as Open CHIM does for its server. A browser-capable
+    /// release is started through its root helper (idempotent <c>web start</c>); DwemerDistro must be running,
+    /// as for the other mods. Only a systemd distro or a pre-browser release falls back to the companion window,
+    /// and only after the user agrees.
+    /// </summary>
+    private async Task OpenEchoesAsync()
     {
-        // RelayCommand.Execute does not re-check CanExecute, so the gate is enforced here as well.
         if (!CanOpenEchoes())
         {
             return;
@@ -248,6 +255,191 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        // Probe the page itself first, so a running page opens without touching the distro.
+        if (await IsEchoesWebReadyAsync().ConfigureAwait(true))
+        {
+            OpenEchoesWebPage(companion);
+            return;
+        }
+
+        if (!await EnsureDistroServerForEchoesAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (!BeginEchoesOperation())
+        {
+            return;
+        }
+
+        EchoesRuntimeCapability capability;
+        EchoesWebStartResult? start = null;
+        try
+        {
+            SetEchoesStatus("Starting the ECHOES webpage...", ServerManagerItemViewModel.BusyColor);
+            capability = await _echoesService.GetRuntimeCapabilityAsync(_shutdownCts.Token).ConfigureAwait(true);
+            if (capability.Kind == EchoesRuntimeKind.Browser)
+            {
+                start = await _echoesService.StartWebRuntimeAsync(_shutdownCts.Token).ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException) when (_shutdownCts.IsCancellationRequested)
+        {
+            LauncherLogService.Operation("Mirthwood: Echoes webpage start cancelled by launcher shutdown");
+            return;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
+        {
+            capability = new EchoesRuntimeCapability(EchoesRuntimeKind.Unchecked, ex.Message);
+        }
+        finally
+        {
+            EndEchoesOperation();
+            RefreshEchoesCompanion(updateStatus: true);
+        }
+
+        switch (capability.Kind)
+        {
+            case EchoesRuntimeKind.NotInstalled:
+                ReportEchoesOpenProblem($"{EchoesTitle} is not installed inside {_wsl.DistroName}. Install or update ECHOES here, then open it again.");
+                return;
+            case EchoesRuntimeKind.Unchecked:
+                ReportEchoesOpenProblem($"The {_wsl.DistroName} distro could not be checked for {EchoesTitle}" +
+                                        (capability.Detail.Length == 0 ? "." : $": {capability.Detail}"));
+                return;
+            case EchoesRuntimeKind.Companion:
+            case EchoesRuntimeKind.Systemd:
+                OfferEchoesCompanion(companion, capability.Kind == EchoesRuntimeKind.Systemd);
+                return;
+        }
+
+        switch (start!.Outcome)
+        {
+            case EchoesWebStartOutcome.Ready:
+                break;
+            case EchoesWebStartOutcome.Systemd:
+                OfferEchoesCompanion(companion, systemd: true);
+                return;
+            case EchoesWebStartOutcome.CompanionSession:
+                ReportEchoesOpenProblem($"A {EchoesTitle} companion window is running ECHOES. Close it, then open ECHOES again to use your browser.");
+                return;
+            default:
+                ReportEchoesOpenProblem($"The {EchoesTitle} webpage could not be started" + (start.Detail.Length == 0 ? "." : $": {start.Detail}"));
+                return;
+        }
+
+        // The helper waited for the page inside the distro; give Windows' loopback forwarding a moment as well.
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            if (await IsEchoesWebReadyAsync().ConfigureAwait(true))
+            {
+                OpenEchoesWebPage(companion);
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+        }
+
+        ReportEchoesOpenProblem($"{EchoesTitle} started inside {_wsl.DistroName}, but {MirthwoodEchoesService.WebUiUrl} is not responding on Windows. Wait a few moments and try again.");
+    }
+
+    private async Task<bool> IsEchoesWebReadyAsync()
+    {
+        using var probe = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
+        probe.CancelAfter(ServerWebPageProbeTimeout);
+        return await MirthwoodEchoesService.IsWebRuntimeReadyAsync(_httpClient, probe.Token).ConfigureAwait(true);
+    }
+
+    private void OpenEchoesWebPage(EchoesCompanion companion)
+    {
+        try
+        {
+            _processRunner.OpenExternalUrl(MirthwoodEchoesService.WebUiUrl);
+            SetEchoesStatus(DescribeInstalledEchoes(companion), "LimeGreen");
+            AppendLog($"Opened the {EchoesTitle} webpage in your browser.{Environment.NewLine}");
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            ReportEchoesOpenProblem($"Windows could not open {MirthwoodEchoesService.WebUiUrl} in your browser: {ex.Message}");
+        }
+    }
+
+    private void ReportEchoesOpenProblem(string message)
+    {
+        SetEchoesStatus("ECHOES could not be opened. See the console for details.", ServerManagerItemViewModel.NeedsRepairColor);
+        AppendLog(message + Environment.NewLine, "yellow");
+        MessageBox.Show(message, $"{EchoesTitle} Webpage", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// <summary>
+    /// As for the other mods' webpages: DwemerDistro must be running. Offers to start it when it is stopped and
+    /// waits, bounded, until it runs. Returns false when the user declines or the server does not come up.
+    /// </summary>
+    private async Task<bool> EnsureDistroServerForEchoesAsync()
+    {
+        if (IsServerRunning && !IsServerStarting)
+        {
+            return true;
+        }
+
+        var title = $"{EchoesTitle} Webpage";
+        if (!ShouldOfferServerStart(IsServerRunning, IsServerStarting, StartServerCommand.CanExecute(null)))
+        {
+            MessageBox.Show("The Dwemer Distro server is starting. Wait a few moments, then open ECHOES again.",
+                title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
+        if (MessageBox.Show(
+                "The Dwemer Distro server is not running, so the ECHOES Webpage is unavailable.\n\nStart the server now?",
+                title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return false;
+        }
+
+        StartServerCommand.Execute(null);
+        AppendLog($"Waiting up to {ServerWebPageStartupTimeout.TotalSeconds:0} seconds for the Dwemer Distro server.{Environment.NewLine}");
+        var elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < ServerWebPageStartupTimeout)
+        {
+            await Task.Delay(ServerWebPageStartupPollInterval).ConfigureAwait(true);
+            if (IsServerRunning && !IsServerStarting)
+            {
+                return true;
+            }
+
+            if (!IsServerStarting && !IsServerRunning)
+            {
+                break;
+            }
+        }
+
+        AppendLog($"The Dwemer Distro server did not start, so the ECHOES Webpage was not opened.{Environment.NewLine}", "yellow");
+        MessageBox.Show("The Dwemer Distro server did not start in time, so the ECHOES Webpage is unavailable.\n\nTry opening it again in a few minutes.",
+            title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
+    }
+
+    /// <summary>
+    /// Systemd distros and releases from before the browser page still run from the Windows companion window.
+    /// The launcher opens it only when asked, and says how to get the browser page instead.
+    /// </summary>
+    private void OfferEchoesCompanion(EchoesCompanion companion, bool systemd)
+    {
+        var reason = systemd
+            ? $"{_wsl.DistroName} runs systemd, so {EchoesTitle} runs from its Windows companion window there, not in your browser."
+            : $"The installed {EchoesTitle} release opens only in its Windows companion window. Update ECHOES to open it in your browser.";
+        SetEchoesStatus(DescribeInstalledEchoes(companion), "LimeGreen");
+        AppendLog(reason + Environment.NewLine, "yellow");
+        if (MessageBox.Show(reason + "\n\nOpen the companion window now?", EchoesTitle, MessageBoxButton.YesNo, MessageBoxImage.Question)
+            == MessageBoxResult.Yes)
+        {
+            LaunchEchoesCompanion(companion);
+        }
+    }
+
+    private void LaunchEchoesCompanion(EchoesCompanion companion)
+    {
         var missing = MirthwoodEchoesService.CheckWindowsPrerequisites();
         if (missing.Count > 0)
         {
@@ -353,7 +545,6 @@ public sealed partial class MainWindowViewModel
         var game = MirthwoodEchoesService.FindGame();
         var systemd = false;
 
-        missing.AddRange(MirthwoodEchoesService.CheckWindowsPrerequisites());
         try
         {
             if (!await _wsl.DistroExistsAsync(_shutdownCts.Token).ConfigureAwait(true))
@@ -426,7 +617,7 @@ public sealed partial class MainWindowViewModel
         var verb = IsEchoesInstalled ? "update" : "install";
         var version = $"{release} ({MirthwoodEchoesService.ChannelLabel(channel)})";
         var runningNote = MirthwoodEchoesService.IsCompanionRunning()
-            ? "\n\nThe companion window is open. Finish your session first; reopen it afterwards if it does not follow the update."
+            ? "\n\nA companion window is open. Finish your session first; the webpage starts after the companion closes."
             : string.Empty;
         var installedNote = _echoesCompanion is { } installed
             ? $"Installed now: {DescribeEchoesRelease(installed) ?? "unknown version"}.\n\n"
@@ -435,8 +626,8 @@ public sealed partial class MainWindowViewModel
             installedNote +
             $"This will {verb} {EchoesTitle} {version} using its own installer:\n\n" +
             $"• the Echoes server and its PostgreSQL database inside {_wsl.DistroName}" +
-            (readiness.Systemd ? ", with its systemd service\n" : ", run by the companion window (no systemd needed)\n") +
-            "• the Windows companion and the Mirthwood: Echoes desktop shortcut\n" +
+            (readiness.Systemd ? ", with its systemd service\n" : ", started by DwemerDistro (no systemd needed)\n") +
+            "• the Mirthwood: Echoes desktop shortcut\n" +
             (readiness.GameDirectory is null ? $"• no game files. {readiness.GameNote}\n\n"
              : serverOnly ? $"• no game module: this server-only package cannot be played. Install the full package to play.\n\n"
              : $"• the game module in {readiness.GameDirectory} (managed by the Echoes server)\n\n") +
@@ -558,7 +749,7 @@ public sealed partial class MainWindowViewModel
 
             SetInstalledEchoesBranch(package.Channel);
             reported = true;
-            AppendLog($"{EchoesTitle} {packageLabel} is installed. Open it from here or the desktop shortcut.{Environment.NewLine}", "green");
+            AppendLog($"{EchoesTitle} {packageLabel} is installed. Open ECHOES here or use the desktop shortcut.{Environment.NewLine}", "green");
             if (readiness.GameDirectory is null || package.ServerOnly)
             {
                 AppendLog((package.ServerOnly && readiness.GameDirectory is not null

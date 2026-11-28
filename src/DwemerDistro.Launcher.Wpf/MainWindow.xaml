@@ -1732,11 +1732,11 @@
                                             </HeaderedContentControl>
                                         </StackPanel>
                                     </StackPanel>
-                                    <!-- Mirthwood: Echoes installs through its own package installer and runs from its Windows
-                                         companion, which starts its server while the window is open and stops it on minimise or
-                                         close. Nothing here starts or stops that server. -->
+                                    <!-- Mirthwood: Echoes installs through its own package installer. A browser-capable release runs
+                                         as a DwemerDistro web page that Open ECHOES starts and opens in the default browser; systemd
+                                         distros and older releases keep the Windows companion. Nothing here starts or stops the backend. -->
                                     <StackPanel x:Name="EchoesDetails" Visibility="Collapsed">
-                                        <TextBlock Text="Windows companion" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
+                                        <TextBlock Text="Mirthwood: Echoes" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
                                         <!-- Auto height: some outcomes are shown only here, so the status wraps in full. -->
                                         <Grid Margin="0,8,0,10">
                                             <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="34" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -1793,19 +1793,17 @@
                                                     <Button Content="Check prerequisites" Command="{Binding CheckEchoesPrerequisitesCommand}" Tag="&#xE9D9;"
                                                             Style="{StaticResource GameCenter.ModAction.Row}"
                                                             AutomationProperties.Name="Check ECHOES prerequisites"
-                                                            AutomationProperties.HelpText="Check Steam, the Windows runtimes and the DwemerDistro runtime Mirthwood: Echoes needs. Nothing is installed or changed." />
+                                                            AutomationProperties.HelpText="Check Steam and the DwemerDistro runtime Mirthwood: Echoes needs. Nothing is installed or changed." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                         </StackPanel>
 
-                                        <!-- Installed: open the companion, then update from a release or a package. -->
+                                        <!-- Installed: open the webpage, then update from a release or a package. -->
                                         <StackPanel Visibility="{Binding ShowEchoesInstalledActions, Converter={StaticResource BoolToVisibility}}">
                                             <Button Content="Open ECHOES" Command="{Binding OpenEchoesCommand}"
                                                     Style="{StaticResource GameCenter.ModAction.GoOpenButton}"
                                                     AutomationProperties.Name="Open ECHOES"
-                                                    AutomationProperties.HelpText="Open the Mirthwood: Echoes companion window, or bring it forward if it is already open. The window starts its server and stops it when minimised or closed." />
-                                            <TextBlock Text="Keep the companion window open while you play. Minimising or closing it stops Echoes."
-                                                       Style="{StaticResource GameCenter.Caption}" Margin="2,8,2,0" />
+                                                    AutomationProperties.HelpText="Open the Mirthwood: Echoes webpage in your browser. If it is unavailable, the launcher can start the server first." />
                                             <HeaderedContentControl Header="Update" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
                                                     <Grid Style="{StaticResource GameCenter.ModAction.ReleaseRow}">
@@ -1836,7 +1834,7 @@
                                                     <Button Content="Check prerequisites" Command="{Binding CheckEchoesPrerequisitesCommand}" Tag="&#xE9D9;"
                                                             Style="{StaticResource GameCenter.ModAction.Row}"
                                                             AutomationProperties.Name="Check ECHOES prerequisites"
-                                                            AutomationProperties.HelpText="Check Steam, the Windows runtimes and the DwemerDistro runtime Mirthwood: Echoes needs. Nothing is installed or changed." />
+                                                            AutomationProperties.HelpText="Check Steam and the DwemerDistro runtime Mirthwood: Echoes needs. Nothing is installed or changed." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                         </StackPanel>
