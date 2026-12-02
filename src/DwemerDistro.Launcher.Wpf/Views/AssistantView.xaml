@@ -689,10 +689,10 @@
                                              FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" MaxHeight="200"
                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                              Margin="0,0,0,6" Visibility="{Binding HasActionProposalDiff, Converter={StaticResource BoolToVisibility}}"
-                                             AutomationProperties.Name="Exact change: lines starting with minus are now, lines starting with plus are after" />
+                                             AutomationProperties.Name="{Binding ActionProposalDiffName}" />
                                     <WrapPanel>
                                         <Button x:Name="ApproveRestartButton" Content="{Binding ApproveActionLabel}" Command="{Binding ApproveActionCommand}" Style="{StaticResource Assistant.Action}"
-                                                IsDefault="False" AutomationProperties.HelpText="Run exactly this once now. A live command is not verified by its exit code; a destructive one may not be undoable." />
+                                                IsDefault="False" AutomationProperties.HelpText="{Binding ApproveActionHelpText}" />
                                         <Button x:Name="AllowRunForTaskButton" Content="Allow for this task" Command="{Binding ApproveRunForTaskCommand}" Style="{StaticResource Assistant.Action}"
                                                 IsDefault="False" Visibility="{Binding CanAllowRunForTask, Converter={StaticResource BoolToVisibility}}"
                                                 AutomationProperties.HelpText="Run this now, and let later live commands with the same account and network run without asking in this session, until you revoke it." />

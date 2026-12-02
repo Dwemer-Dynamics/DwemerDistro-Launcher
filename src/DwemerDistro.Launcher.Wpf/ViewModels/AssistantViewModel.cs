@@ -492,7 +492,11 @@ public sealed partial class AssistantViewModel : ObservableObject
         public string Verb { get; init; } = string.Empty;
         /// <summary>A live run's exact request and digest; null for every other kind.</summary>
         public LiveRunRequest? Run { get; init; }
+        /// <summary>An ARAN queue request's operation (queue_dock or queue_trade) and expiry; null for every other kind.</summary>
+        public AranQueueRequest? Aran { get; init; }
     }
+    /// <summary>The ARAN queue request a card shows: what Core's ddistro_aran sends to the ARAN server once, if approved.</summary>
+    internal sealed record AranQueueRequest(string Operation, int Orders, string ExpiresAt);
     // This session's live jobs by Core's job id (any thread of the task), so Stop can cancel them; output is shown only for this thread.
     private readonly Dictionary<string, LiveJob> _liveJobs = [];
     private sealed class LiveJob(string id, string threadId)
@@ -651,6 +655,9 @@ public sealed partial class AssistantViewModel : ObservableObject
         { Kind: "file_change" } => "Apply these file changes?",
         { Kind: "file_undo" } => "Undo these file changes?",
         { Kind: "service" } proposal => $"{Capitalize(proposal.Verb)} {proposal.Target}?",
+        { Aran.Operation: "queue_dock", Aran.Orders: 1 } => "Queue this ARAN dock order?",
+        { Aran.Operation: "queue_dock" } proposal => $"Queue these {proposal.Aran!.Orders} ARAN dock orders?",
+        { Aran: not null } => "Queue this ARAN trade run?",
         { Run.Destructive: true } => "Confirm this destructive command?",
         { Kind: RunCapability } => "Run this on the live distro?",
         { } proposal => $"Restart the {proposal.Label}?",
@@ -665,6 +672,9 @@ public sealed partial class AssistantViewModel : ObservableObject
             + (run.CanAllowForTask ? (run.WidensGrant ? " Allow for this task adds one permission:" : " Allow for this task:")
                 + " later commands " + run.GrantAfter + ", then run without asking until Revoke or the session ends." : string.Empty)
             + (DescribeExpiry(run.ExpiresAt) is { Length: > 0 } expiry ? " Expires at " + expiry + "." : string.Empty),
+        { Aran: { } aran } proposal => "Assistant's reason: " + proposal.Reason + "\n" + proposal.Impact + "\n" + AranQueueOnlyText
+            + " Nothing is queued unless you approve."
+            + (DescribeExpiry(aran.ExpiresAt) is { Length: > 0 } expiry ? " Expires at " + expiry + "." : string.Empty),
         { } proposal => "Assistant's reason: " + proposal.Reason + "\n" + proposal.Impact
             + (proposal.Kind == "service" ? " Shared services and every server using them can be affected." : string.Empty)
             + (proposal.Manifest.Length > 0 ? "\nReviewed manifest sha256: " + proposal.Manifest : string.Empty)
@@ -733,8 +743,17 @@ public sealed partial class AssistantViewModel : ObservableObject
         "file_undo" => "Undo files",
         "service" => "Approve " + _actionProposal.Verb,
         RunCapability => _actionProposal.Run is { Destructive: true } ? "Confirm and run" : "Run once",
+        AranAction => _actionProposal.Aran?.Operation == "queue_dock" ? (_actionProposal.Aran.Orders == 1 ? "Queue dock order" : "Queue dock orders")
+            : "Queue trade run",
         _ => "Approve restart"
     };
+    /// <summary>The card's screen-reader help for Approve and its exact-lines box; an ARAN card says queue only, with X3 left manual.</summary>
+    public string ApproveActionHelpText => _actionProposal?.Kind == AranAction
+        ? "Send exactly this queue request to the ARAN server once. Nothing is staged or flown in X3; you hand it off there yourself."
+        : "Run exactly this once now. A live command is not verified by its exit code; a destructive one may not be undoable.";
+    public string ActionProposalDiffName => _actionProposal?.Kind == AranAction
+        ? "Exact ARAN queue request: operation, targets, snapshot and request IDs"
+        : "Exact change: lines starting with minus are now, lines starting with plus are after";
 
     private static string Capitalize(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
 
@@ -1816,7 +1835,7 @@ public sealed partial class AssistantViewModel : ObservableObject
         foreach (var name in new[] { nameof(IsActionProposed), nameof(ActionProposalTitle), nameof(ActionProposalDetail), nameof(ActionProposalDiff),
                      nameof(HasActionProposalDiff), nameof(ApproveActionLabel), nameof(IsRestartProposed), nameof(RestartProposalTitle),
                      nameof(RestartProposalDetail), nameof(IsLiveRunProposed), nameof(IsDestructiveRunProposed), nameof(CanAllowRunForTask),
-                     nameof(LiveRunCode), nameof(LiveRunFlags) })
+                     nameof(LiveRunCode), nameof(LiveRunFlags), nameof(ApproveActionHelpText), nameof(ActionProposalDiffName) })
             OnPropertyChanged(name);
         ApproveActionCommand.RaiseCanExecuteChanged();
         CancelActionCommand.RaiseCanExecuteChanged();
@@ -1903,6 +1922,9 @@ public sealed partial class AssistantViewModel : ObservableObject
             return HasActionTool(toolRevision) ? new ActionProposal(id, threadId, "restart", label, impact, reason, string.Empty) : null;
         if (action == RunCapability)
             return HasLiveRun(toolRevision) ? ReadLiveRunProposal(parameters, new ActionProposal(id, threadId, action, label, impact, reason, string.Empty)) : null;
+        // Core declares ddistro_aran to every Launcher session, whatever the thread's tool revision.
+        if (action == AranAction)
+            return ReadAranProposal(parameters, new ActionProposal(id, threadId, action, label, impact, reason, string.Empty));
         if (action is "file_change" or "file_undo" or "service")
             return HasFoundations(toolRevision) ? ReadFoundationProposal(Prop(parameters, "change"), new ActionProposal(id, threadId, action, label, impact, reason, string.Empty)) : null;
         if (action is not ("model_change" or "model_rollback") || !HasModelSettings(toolRevision)
@@ -1973,6 +1995,86 @@ public sealed partial class AssistantViewModel : ObservableObject
             return null;
         var header = $"Operation: {verb}\nTarget: {target}" + (branch.ValueKind == JsonValueKind.String ? $"\nBranch: {branch.GetString()}" : string.Empty);
         return card with { Diff = header + "\n" + string.Join("\n", lines), Target = target, Verb = verb };
+    }
+
+    // ddistro_aran: Core's action name, tool and fixed request rules (ARAN_*), so a card only ever shows a request Core's aran_plan builds.
+    internal const string AranAction = "aran";
+    internal const string AranToolName = "ddistro_aran";
+    internal const long AranMaxInt = 9007199254740991;
+    internal const int AranMaxCycles = 8, AranMaxShips = 32;
+    internal static readonly string[] AranOperations =
+        ["census", "snapshot", "dock_history", "dock_preview", "routes", "route_preview", "trade_history", "queue_dock", "queue_trade"];
+    private static readonly System.Text.RegularExpressions.Regex AranTextId = new(@"^[A-Za-z0-9-]{1,64}\z");
+    private static readonly System.Text.RegularExpressions.Regex AranShipId = new(@"^[A-Za-z0-9-]{1,32}\z");
+    private static readonly System.Text.RegularExpressions.Regex AranSector = new(@"^(0|[1-9][0-9]{0,3}):(0|[1-9][0-9]{0,3})\z");
+    internal const string AranQueueOnlyText = "Queue only: this stores the request on the ARAN server. Nothing is staged or flown in X3; "
+        + "you hand it off in X3 yourself.";
+
+    /// <summary>
+    /// An ARAN queue card from Core's change {method, path, body}, or null when it is not exactly a queue_dock or queue_trade request
+    /// Core's aran_plan builds: any other route, an unknown or missing key, or an invalid id or counter shows nothing, so it expires
+    /// with nothing queued. The card lists every target the body names, so the user approves exactly what is sent.
+    /// </summary>
+    private static ActionProposal? ReadAranProposal(JsonElement parameters, ActionProposal card)
+    {
+        var change = Prop(parameters, "change");
+        if (change.ValueKind != JsonValueKind.Object || change.EnumerateObject().Any(p => p.Name is not ("method" or "path" or "body"))
+            || AssistantCliService.GetString(change, "method") != "POST"
+            || Prop(change, "body") is not { ValueKind: JsonValueKind.Object } body)
+            return null;
+        var path = AssistantCliService.GetString(change, "path");
+        var expires = AssistantCliService.GetString(parameters, "expiresAt");
+        string? Text(string key, System.Text.RegularExpressions.Regex rule) =>
+            Prop(body, key) is { ValueKind: JsonValueKind.String } value && value.GetString() is { } text && rule.IsMatch(text) ? text : null;
+        long? Counter(string key, long max) =>
+            Prop(body, key) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt64(out var number) && number >= 1 && number <= max
+                && !value.GetRawText().Contains('.') && !value.GetRawText().Contains('e') && !value.GetRawText().Contains('E') ? number : null;
+        bool Only(params string[] keys) => body.EnumerateObject().All(p => keys.Contains(p.Name)) && keys.All(k => Prop(body, k).ValueKind != JsonValueKind.Undefined);
+        var generation = Counter("generation", AranMaxInt);
+        var sequence = Counter("sequence", AranMaxInt);
+        var operation = AssistantCliService.GetString(body, "operation");
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (path == "/AranServer/commands.php" && operation == "queue-dock-batch"
+            && Only("operation", "generation", "sequence", "stationId", "sectorId", "ships"))
+        {
+            var station = Text("stationId", AranTextId);
+            var sector = Text("sectorId", AranSector);
+            if (generation is null || sequence is null || station is null || sector is null
+                || Prop(body, "ships") is not { ValueKind: JsonValueKind.Array } ships || ships.GetArrayLength() is < 1 or > AranMaxShips)
+                return null;
+            var orders = new List<string>();
+            var seenShips = new HashSet<string>(StringComparer.Ordinal);
+            var seenRequests = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var ship in ships.EnumerateArray())
+            {
+                if (ship.ValueKind != JsonValueKind.Object || ship.EnumerateObject().Any(p => p.Name is not ("shipId" or "requestId"))
+                    || Prop(ship, "shipId") is not { ValueKind: JsonValueKind.String } shipId || !AranShipId.IsMatch(shipId.GetString()!)
+                    || Prop(ship, "requestId") is not { ValueKind: JsonValueKind.String } requestId || !AranTextId.IsMatch(requestId.GetString()!)
+                    || !seenShips.Add(shipId.GetString()!) || !seenRequests.Add(requestId.GetString()!))
+                    return null;
+                orders.Add($"  ship {shipId.GetString()} · request {requestId.GetString()}");
+            }
+            var dock = $"Operation: queue dock batch (queue-dock-batch)\nEndpoint: POST {path}\nStation: {station}\nSector: {sector}\n"
+                + $"Snapshot: generation {generation.Value.ToString(invariant)}, sequence {sequence.Value.ToString(invariant)}\n"
+                + $"Dock orders ({orders.Count.ToString(invariant)}):\n" + string.Join("\n", orders);
+            return card with { Diff = dock, Aran = new AranQueueRequest("queue_dock", orders.Count, expires) };
+        }
+        if (path == "/AranServer/trade-runs.php" && operation == "start"
+            && Only("operation", "requestId", "generation", "sequence", "routeId", "revision", "shipId", "requestedCycles"))
+        {
+            var request = Text("requestId", AranTextId);
+            var route = Text("routeId", AranTextId);
+            var ship = Text("shipId", AranShipId);
+            var revision = Counter("revision", AranMaxInt);
+            var cycles = Counter("requestedCycles", AranMaxCycles);
+            if (generation is null || sequence is null || request is null || route is null || ship is null || revision is null || cycles is null)
+                return null;
+            var trade = $"Operation: queue trade run (start)\nEndpoint: POST {path}\nRequest: {request}\nShip: {ship}\n"
+                + $"Trade route: {route}, revision {revision.Value.ToString(invariant)}\nCycles: {cycles.Value.ToString(invariant)}\n"
+                + $"Snapshot: generation {generation.Value.ToString(invariant)}, sequence {sequence.Value.ToString(invariant)}";
+            return card with { Diff = trade, Aran = new AranQueueRequest("queue_trade", 1, expires) };
+        }
+        return null;
     }
 
     // ddistro_run's own request rules (Core RUN_*), so the card only ever shows a request the supervisor would accept as shown.
@@ -2114,6 +2216,11 @@ public sealed partial class AssistantViewModel : ObservableObject
             await DecideLiveRunAsync(proposal, run, decision);
             return;
         }
+        if (proposal.Aran is not null)
+        {
+            await DecideAranAsync(proposal, decision);
+            return;
+        }
         var approve = decision == "approve";
         var restart = proposal.Kind == "restart";
         var service = proposal.Kind == "service";
@@ -2167,6 +2274,45 @@ public sealed partial class AssistantViewModel : ObservableObject
                 _ => "The change's outcome is unknown: " + Shorten(ex.Message, 200) + " Check the model settings before trying again."
             };
             AddSystem(approve && !busy ? unknown : notRun + Shorten(ex.Message, 200));
+        }
+    }
+
+    /// <summary>
+    /// Queue or Cancel for an ARAN card: the existing approve/cancel decision, nothing more. It claims no host live-change slot: the
+    /// request only reaches the ARAN server. Its outcome
+    /// arrives as the ddistro_aran call's own result (see <see cref="DescribeAranCall"/>).
+    /// </summary>
+    private async Task DecideAranAsync(ActionProposal proposal, string decision)
+    {
+        const string notQueued = "Nothing was queued in ARAN: ";
+        if (_client is not { } client)
+        {
+            AddSystem(notQueued + "the assistant session ended.");
+            return;
+        }
+        var approve = decision == "approve";
+        try
+        {
+            await client.RequestAsync("ddistro/action/decide", new JsonObject
+            {
+                ["proposalId"] = proposal.Id, ["threadId"] = proposal.ThreadId, ["decision"] = approve ? "approve" : "cancel"
+            }, RpcTimeout);
+            AddActivity(approve
+                ? "Queue approved: DwemerDistro sends exactly this request to the ARAN server once. X3 is not flown; the handoff there stays manual…"
+                : "Cancelled. Nothing was queued in ARAN.");
+        }
+        catch (AppServerException ex) when (ex.Code != 0)
+        {
+            // The broker refused the decision (replayed, late or no longer pending): nothing was approved, so nothing is queued.
+            AddSystem((approve ? notQueued : "Cancelled. ") + Shorten(ex.Message, 200));
+        }
+        catch (AppServerException ex)
+        {
+            // No answer: an approval may have reached the broker, so the queue may or may not hold this request.
+            AddSystem(approve
+                ? "The ARAN queue request's outcome is unknown: " + Shorten(ex.Message, 200) + " Check ARAN's "
+                  + (proposal.Aran?.Operation == "queue_dock" ? "dock" : "trade") + " history before trying again. X3 was not flown."
+                : notQueued + Shorten(ex.Message, 200));
         }
     }
 
@@ -3918,6 +4064,8 @@ public sealed partial class AssistantViewModel : ObservableObject
                 if (_actionRunningId is not null && _actionRunningId == updatedId) ReleaseActionHold();
                 if (_threadId is null || AssistantCliService.GetString(parameters, "threadId") != _threadId) break;
                 if (_actionProposal?.Id == updatedId) SetActionProposal(null);
+                // An ARAN queue reports through its ddistro_aran result, never as a restart; a stray update for it adds no line.
+                if (updatedKind == AranAction || AssistantCliService.GetString(parameters, "action") == AranAction) break;
                 if (updatedKind != RunCapability) AddActivity(DescribeActionUpdate(updatedKind, parameters));
                 else if (DescribeLiveRunDecision(parameters) is { } decided) AddActivity(decided);
                 break;
@@ -5263,6 +5411,7 @@ public sealed partial class AssistantViewModel : ObservableObject
                 : memoryStatus == "completed" || memorySuccess == JsonValueKind.True ? " · done" : " …");
         }
         var callTool = AssistantCliService.GetString(item, "tool");
+        if (callTool == AranToolName) return DescribeAranCall(item);
         if (callTool is ExploreToolName or ExecToolName)
         {
             // Quiet: the operation and root as short tokens only, never a path, query, SQL, config value or command.
@@ -5294,6 +5443,61 @@ public sealed partial class AssistantViewModel : ObservableObject
             "completed" => what + " · done",
             _ when success == JsonValueKind.True => what + " · done",
             _ => what + " …"
+        };
+    }
+
+    /// <summary>
+    /// One line for a ddistro_aran call: its operation, and for a queue the broker's own state from the tool reply. queued means only
+    /// that the ARAN server stored the request, so X3 is always named as manual; unknown is never called queued or not queued.
+    /// </summary>
+    internal static string DescribeAranCall(JsonElement item)
+    {
+        var arguments = Prop(item, "arguments");
+        var operation = AssistantCliService.GetString(arguments, "operation");
+        var what = operation switch
+        {
+            "queue_dock" => Prop(arguments, "ships") is { ValueKind: JsonValueKind.Array } ships && ships.GetArrayLength() is > 0 and <= AranMaxShips
+                ? (ships.GetArrayLength() == 1 ? "1 dock order" : ships.GetArrayLength().ToString(System.Globalization.CultureInfo.InvariantCulture) + " dock orders")
+                  + (AssistantCliService.GetString(arguments, "stationId") is var station && AranTextId.IsMatch(station) ? " at " + station : string.Empty)
+                : "dock orders",
+            "queue_trade" => "trade run" + (AssistantCliService.GetString(arguments, "requestId") is var request && AranTextId.IsMatch(request) ? " " + request : string.Empty),
+            _ => string.Empty
+        };
+        var status = AssistantCliService.GetString(item, "status");
+        var success = Prop(item, "success").ValueKind;
+        if (what.Length == 0)
+        {
+            var read = "ARAN: " + (AranOperations.Contains(operation) ? operation : "request");
+            return read + (status == "failed" || success == JsonValueKind.False ? " · refused or failed"
+                : status == "completed" || success == JsonValueKind.True ? " · done" : " …");
+        }
+        if (status is not ("completed" or "failed") && success == JsonValueKind.Undefined)
+            return "ARAN: queue " + what + " · waiting for your decision or the server …";
+        // The broker writes the reply; anything that does not parse is treated as unknown, never as done.
+        var state = string.Empty;
+        if (Prop(item, "contentItems") is { ValueKind: JsonValueKind.Array } items && items.GetArrayLength() == 1
+            && Prop(items[0], "text") is { ValueKind: JsonValueKind.String } text)
+        {
+            try
+            {
+                using var reply = JsonDocument.Parse(text.GetString()!);
+                if (reply.RootElement.ValueKind == JsonValueKind.Object && AssistantCliService.GetString(reply.RootElement, "tool") == AranToolName)
+                    state = AssistantCliService.GetString(reply.RootElement, "state") is "queued" && !AssistantCliService.GetBool(reply.RootElement, "queued")
+                        ? "unknown" : AssistantCliService.GetString(reply.RootElement, "state");
+            }
+            catch (JsonException) { }
+        }
+        var history = operation == "queue_dock" ? "dock" : "trade";
+        return state switch
+        {
+            "queued" => "ARAN: queued " + what + " on the ARAN server. X3 was not flown or staged; hand it off in X3 yourself.",
+            "cancelled" => "ARAN: " + what + " not queued: cancelled.",
+            "expired" => "ARAN: " + what + " not queued: the prompt expired.",
+            "busy" => "ARAN: " + what + " not queued: another proposal was pending.",
+            "not_executed" or "refused" => "ARAN: " + what + " not queued: refused.",
+            "failed" => "ARAN: " + what + " not queued: the ARAN server refused or failed it.",
+            _ => "ARAN: the outcome of " + what + " is unknown; it may have reached the ARAN server. Check ARAN's " + history
+                 + " history before trying again. X3 was not flown."
         };
     }
 

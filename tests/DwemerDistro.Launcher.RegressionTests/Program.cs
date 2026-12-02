@@ -7160,9 +7160,79 @@ try
         ProposeFoundation(P('f'), "service", Service);
         await FoundationDecideAsync(foundation.vm.ApproveActionCommand, 5);
         Assert(foundation.host.LiveChangeHolds == 1 && FoundationSaid("runs update for herika once"), "Approving a service operation holds the slot.");
+
+        // ARAN queue cards: Core's exact ddistro_aran change {method, path, body}, shown whole with every target, snapshot and request id.
+        const string AranDock = "\"change\":{\"method\":\"POST\",\"path\":\"/AranServer/commands.php\",\"body\":{\"operation\":\"queue-dock-batch\","
+            + "\"generation\":7,\"sequence\":42,\"stationId\":\"st-9\",\"sectorId\":\"0:1\",\"ships\":[{\"shipId\":\"SHP-1\",\"requestId\":\"dock-a\"},"
+            + "{\"shipId\":\"SHP-2\",\"requestId\":\"dock-b\"}]}}";
+        const string AranTrade = "\"change\":{\"method\":\"POST\",\"path\":\"/AranServer/trade-runs.php\",\"body\":{\"operation\":\"start\",\"requestId\":\"run-5\","
+            + "\"generation\":7,\"sequence\":42,\"routeId\":\"route-3\",\"revision\":4,\"shipId\":\"SHP-1\",\"requestedCycles\":2}}";
+        System.Text.Json.JsonElement AranJson(string change) => System.Text.Json.JsonDocument.Parse("{\"action\":\"aran\",\"label\":\"Queue ARAN trade run\","
+            + "\"impact\":\"Server queue only; X3 is not flown.\",\"reason\":\"You asked for it.\",\"expiresAt\":\"2026-10-20T00:00:00Z\"," + change + "}").RootElement;
+        Assert(AssistantViewModel.ReadActionProposal(AranJson(AranDock), P('e'), "t", 1) is { Kind: "aran", Aran: { Operation: "queue_dock", Orders: 2 } } dockCard
+               && dockCard.Diff == "Operation: queue dock batch (queue-dock-batch)\nEndpoint: POST /AranServer/commands.php\nStation: st-9\nSector: 0:1\n"
+                   + "Snapshot: generation 7, sequence 42\nDock orders (2):\n  ship SHP-1 · request dock-a\n  ship SHP-2 · request dock-b"
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade), P('e'), "t", 20) is { Aran: { Operation: "queue_trade" } } tradeCard
+               && tradeCard.Diff == "Operation: queue trade run (start)\nEndpoint: POST /AranServer/trade-runs.php\nRequest: run-5\nShip: SHP-1\n"
+                   + "Trade route: route-3, revision 4\nCycles: 2\nSnapshot: generation 7, sequence 42"
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"POST\"", "\"GET\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("trade-runs.php", "commands.php")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"requestedCycles\":2", "\"requestedCycles\":9")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"revision\":4", "\"revision\":4.5")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"revision\":4,", "")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"run-5\"", "\"run 5; x\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"start\"", "\"start\",\"token\":\"ab\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranTrade.Replace("\"method\":\"POST\"", "\"method\":\"POST\",\"host\":\"evil\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranDock.Replace("SHP-2", "SHP-1")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranDock.Replace("\"0:1\"", "\"0:01\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson(AranDock.Replace("\"queue-dock-batch\"", "\"preview-dock-batch\"")), P('e'), "t", 1) is null
+               && AssistantViewModel.ReadActionProposal(AranJson("\"change\":{}"), P('e'), "t", 1) is null,
+            "An ARAN card shows exactly Core's queue_dock or queue_trade request; any other route, key, id or counter shows nothing.");
+        System.Text.Json.JsonElement AranItem(string operation, string status, string? reply, string extra = "") => System.Text.Json.JsonDocument.Parse(
+            "{\"type\":\"dynamicToolCall\",\"id\":\"item-aran\",\"tool\":\"ddistro_aran\",\"status\":\"" + status + "\",\"arguments\":{\"operation\":\"" + operation + "\"" + extra + "}"
+            + (reply is null ? "" : ",\"contentItems\":[{\"type\":\"inputText\",\"text\":" + System.Text.Json.JsonSerializer.Serialize(reply) + "}]") + "}").RootElement;
+        const string TradeArgs = ",\"requestId\":\"run-5\",\"routeId\":\"route-3\"";
+        string AranReply(string state, bool queued = false) => "{\"tool\":\"ddistro_aran\",\"operation\":\"queue_trade\",\"ok\":" + (queued ? "true" : "false")
+            + ",\"queued\":" + (queued ? "true" : "false") + ",\"state\":\"" + state + "\",\"executed\":false,\"x3\":\"manual\"}";
+        Assert(AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "completed", AranReply("queued", true), TradeArgs))
+                   == "ARAN: queued trade run run-5 on the ARAN server. X3 was not flown or staged; hand it off in X3 yourself."
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "failed", AranReply("unknown"), TradeArgs)).Contains("outcome of trade run run-5 is unknown")
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "failed", AranReply("unknown"), TradeArgs)).Contains("Check ARAN's trade history")
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "completed", AranReply("queued", false), TradeArgs)).Contains("is unknown")
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "completed", "not json", TradeArgs)).Contains("is unknown")
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "failed", AranReply("expired"), TradeArgs)) == "ARAN: trade run run-5 not queued: the prompt expired."
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_trade", "failed", AranReply("failed"), TradeArgs)).Contains("not queued: the ARAN server refused")
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_dock", "failed", AranReply("cancelled"), ",\"stationId\":\"st-9\",\"ships\":[{},{}]"))
+                   == "ARAN: 2 dock orders at st-9 not queued: cancelled."
+               && AssistantViewModel.DescribeToolCall(AranItem("queue_dock", "inProgress", null, ",\"ships\":[{}]")).StartsWith("ARAN: queue 1 dock order · waiting")
+               && AssistantViewModel.DescribeToolCall(AranItem("census", "completed", null)) == "ARAN: census · done",
+            "ARAN calls are described from the broker's state: queued names X3 as manual, and unknown or unparsable is never called queued.");
+
+        ProposeFoundation(P('g'), "aran", AranTrade);
+        Assert(foundation.vm.IsActionProposed && foundation.vm.ActionProposalTitle == "Queue this ARAN trade run?" && foundation.vm.ApproveActionLabel == "Queue trade run"
+               && foundation.vm.ActionProposalDiff.Contains("Request: run-5") && foundation.vm.ActionProposalDiff.Contains("Trade route: route-3, revision 4")
+               && foundation.vm.ActionProposalDetail.Contains(AssistantViewModel.AranQueueOnlyText) && foundation.vm.ActionProposalDetail.Contains("Nothing is queued unless you approve")
+               && foundation.vm.ApproveActionHelpText.Contains("X3") && foundation.vm.ActionProposalDiffName.StartsWith("Exact ARAN queue request")
+               && !foundation.vm.IsLiveRunProposed && !foundation.vm.CanAllowRunForTask,
+            "The ARAN trade card reuses the action card with the exact request, queue-only wording and a Queue trade run button.");
+        await FoundationDecideAsync(foundation.vm.ApproveActionCommand, 6);
+        Assert(FoundationDecisions()[5].Contains(P('g')) && FoundationDecisions()[5].Contains("\"decision\":\"approve\"") && !FoundationDecisions()[5].Contains("digest")
+               && foundation.host.LiveChangeHolds == 1 && FoundationSaid("Queue approved: DwemerDistro sends exactly this request to the ARAN server once"),
+            "Queue sends a plain approve once and takes no live-change slot.");
+        FoundationNotify("item/completed", "{\"threadId\":\"thr-new\",\"turnId\":\"turn-1\",\"item\":" + AranItem("queue_trade", "completed", AranReply("queued", true), TradeArgs).GetRawText() + "}");
+        Assert(FoundationSaid("ARAN: queued trade run run-5 on the ARAN server. X3 was not flown"), "The queued result is shown in ARAN language with X3 left manual.");
+        ProposeFoundation(P('h'), "aran", AranDock);
+        Assert(foundation.vm.ActionProposalTitle == "Queue these 2 ARAN dock orders?" && foundation.vm.ApproveActionLabel == "Queue dock orders"
+               && foundation.vm.ActionProposalDiff.Contains("ship SHP-2 · request dock-b"), "The dock card names every ship and request id.");
+        FoundationUpdated(P('h'), "aran", "cancelled");
+        Assert(!foundation.vm.IsActionProposed && !FoundationSaid("The restart") && foundation.host.LiveChangeHolds == 1,
+            "A stray update for an ARAN proposal closes its card without a restart line or touching the slot.");
+        ProposeFoundation(P('i'), "aran", AranDock);
+        await FoundationDecideAsync(foundation.vm.CancelActionCommand, 7);
+        Assert(FoundationDecisions()[6].Contains("\"decision\":\"cancel\"") && FoundationSaid("Cancelled. Nothing was queued in ARAN."), "Cancel queues nothing.");
         await foundation.vm.ShutdownAsync();
         FoundationUpdated(P('f'), "service", "verified");
-        Assert(foundation.host.LiveChangeHolds == 0 && !foundation.vm.IsActionProposed && FoundationDecisions().Length == 5,
+        Assert(foundation.host.LiveChangeHolds == 0 && !foundation.vm.IsActionProposed && FoundationDecisions().Length == 7,
             "The session's end releases a running service operation's hold once; a late update releases nothing more.");
         // Live run is revision 13/14: only with features.live_run and ddistro_run listed on top of the full foundation offer. Its
         // threads get the live rules instead of the foundation ones, whose "no commands on live roots" no longer holds.
