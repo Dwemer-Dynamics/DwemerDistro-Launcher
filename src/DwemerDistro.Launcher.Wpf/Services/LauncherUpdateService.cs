@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.IO;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using DwemerDistro.Launcher.Wpf.Models;
 
@@ -9,6 +10,8 @@ namespace DwemerDistro.Launcher.Wpf.Services;
 
 public sealed class LauncherUpdateService
 {
+    private const string ReleaseDownloadPrefix = "/Dwemer-Dynamics/DwemerDistro-Launcher/releases/download/";
+
     private readonly HttpClient _httpClient;
     private readonly ProcessRunner _processRunner;
 
@@ -59,12 +62,28 @@ public sealed class LauncherUpdateService
             return null;
         }
 
+        // The updater replaces the launcher's own files, so only a package from this repository's
+        // release downloads with a published SHA-256 digest is ever offered.
+        if (!IsTrustedPackageUrl(asset.BrowserDownloadUrl))
+        {
+            throw new InvalidOperationException($"Launcher release {release.TagName} points to an unexpected download address.");
+        }
+
+        var sha256 = ParseSha256Digest(asset.Digest)
+            ?? throw new InvalidOperationException($"Launcher release {release.TagName} has no published SHA-256 digest for {asset.Name}.");
+        if (asset.Size <= 0)
+        {
+            throw new InvalidOperationException($"Launcher release {release.TagName} reports no size for {asset.Name}.");
+        }
+
         return new LauncherReleaseInfo
         {
             Version = version,
             TagName = release.TagName,
             PackageUrl = asset.BrowserDownloadUrl,
-            PackageName = asset.Name,
+            PackageName = LauncherConstants.LauncherPackageAssetName,
+            PackageSha256 = sha256,
+            PackageSize = asset.Size,
             ReleasePageUrl = release.HtmlUrl ?? string.Empty
         };
     }
@@ -88,13 +107,20 @@ public sealed class LauncherUpdateService
         await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using var fileStream = new FileStream(packagePath, FileMode.Create, FileAccess.Write, FileShare.None);
 
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[81920];
         long totalRead = 0;
         int read;
         while ((read = await contentStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
-            await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             totalRead += read;
+            if (totalRead > release.PackageSize)
+            {
+                break;
+            }
+
+            hash.AppendData(buffer, 0, read);
+            await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
 
             if (totalBytes.HasValue && totalBytes.Value > 0)
             {
@@ -103,8 +129,53 @@ public sealed class LauncherUpdateService
             }
         }
 
+        await fileStream.DisposeAsync().ConfigureAwait(false);
+        var actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        var problem = DescribePackageMismatch(release, totalRead, actual);
+        if (problem is not null)
+        {
+            File.Delete(packagePath);
+            throw new InvalidDataException(problem);
+        }
+
         progress?.Invoke(100);
         return packagePath;
+    }
+
+    internal static bool IsTrustedPackageUrl(string address)
+    {
+        return Uri.TryCreate(address, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            && uri.AbsolutePath.StartsWith(ReleaseDownloadPrefix, StringComparison.Ordinal);
+    }
+
+    internal static string? ParseSha256Digest(string? digest)
+    {
+        const string prefix = "sha256:";
+        if (digest is null || !digest.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var hex = digest[prefix.Length..];
+        return hex.Length == 64 && hex.All(Uri.IsHexDigit) ? hex.ToLowerInvariant() : null;
+    }
+
+    /// <summary>Returns why a downloaded package must not be installed, or null when it matches the release.</summary>
+    internal static string? DescribePackageMismatch(LauncherReleaseInfo release, long downloadedBytes, string actualSha256)
+    {
+        if (downloadedBytes != release.PackageSize)
+        {
+            return $"The launcher update was {downloadedBytes} bytes, but release {release.TagName} lists {release.PackageSize}. Nothing was installed.";
+        }
+
+        if (!string.Equals(actualSha256, release.PackageSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"The launcher update does not match the SHA-256 published for {release.TagName}. Nothing was installed.";
+        }
+
+        return null;
     }
 
     public void StartUpdaterAndExit(string packagePath)
@@ -196,5 +267,11 @@ public sealed class LauncherUpdateService
 
         [JsonPropertyName("browser_download_url")]
         public string BrowserDownloadUrl { get; init; } = string.Empty;
+
+        [JsonPropertyName("digest")]
+        public string? Digest { get; init; }
+
+        [JsonPropertyName("size")]
+        public long Size { get; init; }
     }
 }

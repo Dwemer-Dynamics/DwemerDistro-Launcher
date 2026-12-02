@@ -694,6 +694,24 @@ try
                && !MirthwoodEchoesService.MissingDotNet("MISSING aspnetcore-10\n")
                && !MirthwoodEchoesService.MissingDotNet("MISSING visudo\nECHOES_PREREQUISITES_CHECKED\n"),
             "Missing Echoes distro prerequisites must be reported as actionable messages, and an unchecked distro must not pass.");
+        var launcherRelease = new LauncherReleaseInfo
+        {
+            Version = new Version(9, 9, 9), TagName = "v9.9.9",
+            PackageUrl = "https://github.com/Dwemer-Dynamics/DwemerDistro-Launcher/releases/download/v9.9.9/DwemerDistro-win-x64.zip",
+            PackageName = "DwemerDistro-win-x64.zip", PackageSha256 = new string('a', 64), PackageSize = 10
+        };
+        Assert(LauncherUpdateService.IsTrustedPackageUrl(launcherRelease.PackageUrl)
+               && !LauncherUpdateService.IsTrustedPackageUrl("http://github.com/Dwemer-Dynamics/DwemerDistro-Launcher/releases/download/v9.9.9/x.zip")
+               && !LauncherUpdateService.IsTrustedPackageUrl("https://github.com/someone-else/DwemerDistro-Launcher/releases/download/v9.9.9/x.zip")
+               && !LauncherUpdateService.IsTrustedPackageUrl("https://example.com/Dwemer-Dynamics/DwemerDistro-Launcher/releases/download/v9.9.9/x.zip")
+               && LauncherUpdateService.ParseSha256Digest("sha256:" + new string('A', 64)) == new string('a', 64)
+               && LauncherUpdateService.ParseSha256Digest(null) is null
+               && LauncherUpdateService.ParseSha256Digest("sha256:" + new string('a', 63)) is null
+               && LauncherUpdateService.ParseSha256Digest("md5:" + new string('a', 64)) is null
+               && LauncherUpdateService.DescribePackageMismatch(launcherRelease, 10, new string('a', 64)) is null
+               && LauncherUpdateService.DescribePackageMismatch(launcherRelease, 11, new string('a', 64)) is not null
+               && LauncherUpdateService.DescribePackageMismatch(launcherRelease, 10, new string('b', 64)) is not null,
+            "Launcher self-updates must come from this repository's release downloads and match the published size and SHA-256.");
         Assert(!MirthwoodEchoesService.LinuxPrerequisiteScript.Contains('\r')
                && MirthwoodEchoesService.ParseLinuxPrerequisites(new CommandResult(0, "ECHOES_PREREQUISITES_CHECKED\n", ""), "Distro").Count == 0
                && MirthwoodEchoesService.ParseLinuxPrerequisites(new CommandResult(1, "ECHOES_PREREQUISITES_CHECKED\n", "E\0r\0r\0o\0r\0 boom\n"), "Distro") is [var failedProbe]
