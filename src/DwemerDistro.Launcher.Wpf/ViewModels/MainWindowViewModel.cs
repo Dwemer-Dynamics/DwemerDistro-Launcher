@@ -6508,6 +6508,18 @@ fi
                 """,
                 "command -v nvcc >/dev/null 2>&1 || [ -x /usr/bin/nvcc ] || [ -x /usr/local/cuda/bin/nvcc ]",
                 "root"),
+            "dotnet" => new(
+                "dotnet",
+                ".NET 10 Runtime",
+                """
+                if [ ! -x /usr/local/bin/install_dotnet_runtime ]; then
+                    echo "The .NET 10 Runtime installer is missing. Update DwemerDistro and retry."
+                    exit 23
+                fi
+                /usr/local/bin/install_dotnet_runtime runtime
+                """,
+                "[ -x /usr/bin/dotnet ] && /usr/bin/dotnet --list-runtimes 2>/dev/null | grep -q '^Microsoft\\.AspNetCore\\.App 10\\.'",
+                "root"),
             "minime" => new(
                 "minime",
                 "Minime and TXT2VEC",

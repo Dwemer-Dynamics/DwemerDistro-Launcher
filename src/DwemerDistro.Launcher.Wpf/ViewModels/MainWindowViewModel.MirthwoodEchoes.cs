@@ -554,6 +554,12 @@ public sealed partial class MainWindowViewModel
             else
             {
                 var linux = await _echoesService.CheckLinuxPrerequisitesAsync(_shutdownCts.Token).ConfigureAwait(true);
+                if (linux.NeedsDotNet && await OfferEchoesDotNetInstallAsync().ConfigureAwait(true))
+                {
+                    SetEchoesStatus("Checking prerequisites...", ServerManagerItemViewModel.BusyColor);
+                    linux = await _echoesService.CheckLinuxPrerequisitesAsync(_shutdownCts.Token).ConfigureAwait(true);
+                }
+
                 missing.AddRange(linux.Missing);
                 systemd = linux.Systemd;
             }
@@ -570,6 +576,23 @@ public sealed partial class MainWindowViewModel
 
         ReportEchoesPrerequisites(missing);
         return null;
+    }
+
+    /// <summary>
+    /// Offers the .NET 10 Runtime component when it is the missing prerequisite. True when it was installed,
+    /// so the caller checks again; false when declined or the installer failed (the check then reports it).
+    /// </summary>
+    private async Task<bool> OfferEchoesDotNetInstallAsync()
+    {
+        if (MessageBox.Show(
+                $"{EchoesTitle} needs the .NET 10 ASP.NET Core Runtime in {_wsl.DistroName}.\n\nInstall the .NET 10 Runtime component now?",
+                EchoesTitle, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return false;
+        }
+
+        SetEchoesStatus("Installing the .NET 10 Runtime...", ServerManagerItemViewModel.BusyColor);
+        return await InstallComponentAsync("dotnet").ConfigureAwait(true);
     }
 
     private void ReportEchoesPrerequisites(IReadOnlyList<string> missing, bool updateStatus = true)

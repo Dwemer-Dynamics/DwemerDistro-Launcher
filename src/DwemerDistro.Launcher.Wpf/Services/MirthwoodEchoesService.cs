@@ -45,7 +45,8 @@ public sealed record EchoesPackage(string Root, string Version, EchoesChannel Ch
 public sealed record EchoesGameSearch(string? Directory, bool Ambiguous);
 
 /// <summary>Distro probe result. Systemd is false when PID 1 is another init; the Echoes runtime helper then supervises.</summary>
-public sealed record EchoesLinuxCheck(IReadOnlyList<string> Missing, bool Systemd);
+/// <summary>NeedsDotNet: the only fix for the .NET item in Missing is the launcher's .NET 10 Runtime component.</summary>
+public sealed record EchoesLinuxCheck(IReadOnlyList<string> Missing, bool Systemd, bool NeedsDotNet = false);
 
 /// <summary>
 /// How the installed release runs, from its own capability report (contract v1). Browser: DwemerDistro starts
@@ -574,7 +575,16 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
                     "Make sure DwemerDistro starts, then check again."], false);
         }
 
-        return new EchoesLinuxCheck(ParseLinuxPrerequisites(result, wsl.DistroName), UsesSystemd(result.StandardOutput));
+        return new EchoesLinuxCheck(ParseLinuxPrerequisites(result, wsl.DistroName), UsesSystemd(result.StandardOutput),
+            result.Succeeded && MissingDotNet(result.StandardOutput));
+    }
+
+    /// <summary>The probe completed and reported the .NET 10 ASP.NET Core Runtime as missing.</summary>
+    internal static bool MissingDotNet(string? output)
+    {
+        var lines = (output ?? string.Empty).Split('\n').Select(line => line.Trim()).ToArray();
+        return lines.Contains("ECHOES_PREREQUISITES_CHECKED")
+               && lines.Any(line => line is "MISSING dotnet" or "MISSING usr-bin-dotnet" or "MISSING aspnetcore-10");
     }
 
     internal static bool UsesSystemd(string? output) =>
@@ -639,7 +649,7 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
         if (missing.Contains("dotnet") || missing.Contains("usr-bin-dotnet") || missing.Contains("aspnetcore-10"))
         {
             messages.Add($"The .NET 10 ASP.NET Core Runtime is not installed at /usr/bin/dotnet in {distro}. " +
-                         "DwemerDistro does not install it yet: install Microsoft's aspnetcore-runtime-10.0 package for Debian in the distro, then check again.");
+                         "Install .NET 10 Runtime from the Components tab, then check again.");
         }
 
         if (missing.Contains("psql") || missing.Contains("postgresql-service"))

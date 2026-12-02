@@ -1341,6 +1341,14 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 supportsNvidiaCuda: true,
                 artwork: "nvidia.png"),
             CreateItem(
+                key: "dotnet",
+                title: ".NET 10 Runtime",
+                description: "Install Microsoft's .NET 10 ASP.NET Core Runtime, used by .NET mod servers such as ECHOES.",
+                primaryCommand: CreateInstallCommand("dotnet"),
+                supportsNvidiaCuda: true,
+                supportsAmdCpu: true,
+                artwork: "DwemerDistro.png"),
+            CreateItem(
                 key: "minime",
                 title: "Minime and TXT2VEC",
                 description: "Installs the small helper LLM and vector service used to improve NPC responses and retrieval.",
