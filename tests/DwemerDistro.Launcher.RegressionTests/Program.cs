@@ -513,10 +513,10 @@ try
 
     // The shared component catalog: an embedded byte-identical copy of Core's file, validated with Core's grammar.
     var componentCatalog = ComponentCatalog.Embedded;
-    Assert(componentCatalog.Entries.Count == 18 && componentCatalog.CatalogVersion == "2026.10.20-1"
-           && componentCatalog.Sha256 == "97c96c4a4e22b20077b67ffdc22057b4e5c255347bedabc9c23c31d811705a2e"
+    Assert(componentCatalog.Entries.Count == 19 && componentCatalog.CatalogVersion == "2026.12.01-1"
+           && componentCatalog.Sha256 == "19177f2c719e98fbac0371790963251e942c30d83220a2e8d9c71af4a0de4682"
            && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ComponentCatalog.ReadEmbeddedBytes())).ToLowerInvariant() == componentCatalog.Sha256,
-        "The embedded component catalog must be the 18-entry Core catalog, byte for byte.");
+        "The embedded component catalog must be the 19-entry Core catalog, byte for byte.");
     if (Environment.GetEnvironmentVariable("DWEMER_CORE_COMPONENT_CATALOG") is { Length: > 0 } coreCatalogPath)
     {
         Assert(File.ReadAllBytes(coreCatalogPath).AsSpan().SequenceEqual(ComponentCatalog.ReadEmbeddedBytes()),
@@ -530,7 +530,7 @@ try
     var configurableKeys = ((System.Collections.IEnumerable)typeof(InstallComponentsWindowViewModel)
             .GetField("ConfigurableComponentDefinitions", privateStatic)!.GetValue(null)!)
         .Cast<object>().Select(definition => (string)definition.GetType().GetProperty("Key")!.GetValue(definition)!).ToArray();
-    Assert(catalogInstallKeys.SetEquals(["cuda", "lmstudio", "minime", "chimmcp", "audiocpp", "pockettts", "higgs", "chatterbox", "omnivoice",
+    Assert(catalogInstallKeys.SetEquals(["cuda", "dotnet", "lmstudio", "minime", "chimmcp", "audiocpp", "pockettts", "higgs", "chatterbox", "omnivoice",
                "xtts", "pipertts", "parakeet", "localwhisper", "melotts", "mimic3"])
            && configurableKeys.Length == 12 && configurableKeys.All(key => componentCatalog.Find(key)?.Id == key)
            && distroSetup.Presets.SelectMany(preset => preset.ComponentKeys).All(key => componentCatalog.Find(key)?.Id == key)
@@ -687,7 +687,12 @@ try
                && MirthwoodEchoesService.ParseLinuxPrerequisites("", "Distro").Count == 1
                && MirthwoodEchoesService.ParseLinuxPrerequisites("MISSING aspnetcore-10\nMISSING visudo\nECHOES_PREREQUISITES_CHECKED\n", "Distro") is { Count: 2 } missingEchoes
                && missingEchoes[0].Contains("ASP.NET Core Runtime", StringComparison.Ordinal)
-               && missingEchoes[1].Contains("'visudo'", StringComparison.Ordinal),
+               && missingEchoes[0].Contains(".NET 10 Runtime from the Components tab", StringComparison.Ordinal)
+               && missingEchoes[1].Contains("'visudo'", StringComparison.Ordinal)
+               && MirthwoodEchoesService.MissingDotNet("MISSING aspnetcore-10\nECHOES_PREREQUISITES_CHECKED\n")
+               && MirthwoodEchoesService.MissingDotNet("MISSING usr-bin-dotnet\nECHOES_PREREQUISITES_CHECKED\n")
+               && !MirthwoodEchoesService.MissingDotNet("MISSING aspnetcore-10\n")
+               && !MirthwoodEchoesService.MissingDotNet("MISSING visudo\nECHOES_PREREQUISITES_CHECKED\n"),
             "Missing Echoes distro prerequisites must be reported as actionable messages, and an unchecked distro must not pass.");
         Assert(!MirthwoodEchoesService.LinuxPrerequisiteScript.Contains('\r')
                && MirthwoodEchoesService.ParseLinuxPrerequisites(new CommandResult(0, "ECHOES_PREREQUISITES_CHECKED\n", ""), "Distro").Count == 0
@@ -6257,7 +6262,7 @@ try
             + $"\"checks\":[{checks}],\"path\":\"/home/dwemer/SECRET\"}}";
         var embeddedItems = ComponentCatalog.Embedded.Entries.Select(entry => CatalogItem(entry.Id, entry.Id == "xtts" ? "absent" : "present",
             startup: entry.Startup is null ? "n/a" : "present", aliases: string.Join(",", entry.Aliases.Select(alias => $"\"{alias}\"")), name: entry.Name)).ToList();
-        string WithCatalog(IEnumerable<string> items, string? sha = null, string version = "2026.10.20-1", string schema = "1") =>
+        string WithCatalog(IEnumerable<string> items, string? sha = null, string version = "2026.12.01-1", string schema = "1") =>
             ValidInventoryData.Replace("\"custom_mods\":{", "\"catalog\":{\"available\":true,\"reason\":\"\",\"schema_version\":" + schema
                 + $",\"catalog_version\":\"{version}\",\"sha256\":\"{sha ?? ComponentCatalog.Embedded.Sha256}\",\"basis\":\"installed_markers\","
                 + "\"items\":[" + string.Join(",", items) + "],\"rules\":\"/home/dwemer/SECRET\"},\"custom_mods\":{");
@@ -6276,7 +6281,7 @@ try
         var currentCatalog = AssistantCliService.ProjectInventory(InventoryDocument(catalogInventory
             .Replace("{\"id\":\"chatterbox\",\"name\"", "{\"id\":\"pocket_tts\",\"name\"")), out _)!;
         var currentItems = currentCatalog["catalog"]!["items"]!.AsArray();
-        Assert(currentCatalog["complete"]!.GetValue<bool>() && currentItems.Count == 18
+        Assert(currentCatalog["complete"]!.GetValue<bool>() && currentItems.Count == 19
                && currentItems[0]!.AsObject().Select(pair => pair.Key).SequenceEqual(["id", "aliases", "name", "role", "listed", "installed", "installed_reason", "startup", "startup_reason", "checks"])
                && currentItems.Single(item => (string)item!["id"]! == "xtts")!["installed"]!.GetValue<string>() == "absent"
                && currentItems.Single(item => (string)item!["id"]! == "xtts")!["startup"]!.GetValue<string>() == "present"
@@ -6288,13 +6293,13 @@ try
         var newEntry = CatalogItem("newvoice", "unknown", reason: "unsafe", checks: "\"presence\",\"port\"", name: "New Voice (GPU / test)");
         var grown = AssistantCliService.ProjectInventory(InventoryDocument(WithCatalog(embeddedItems.Append(newEntry), sha: new string('a', 64), version: "2026.11.01-1")), out _)!;
         var grownContext = AssistantViewModel.BuildInventoryContext(InventoryDocument(WithCatalog(embeddedItems.Append(newEntry), sha: new string('a', 64))));
-        Assert(grown["catalog"]!["items"]!.AsArray().Count == 19 && !(bool)grown["catalog"]!["launcher_catalog"]!["same"]!
+        Assert(grown["catalog"]!["items"]!.AsArray().Count == 20 && !(bool)grown["catalog"]!["launcher_catalog"]!["same"]!
                && grown["catalog"]!["launcher_catalog"]!["new_ids"]!.AsArray().Single()!.GetValue<string>() == "newvoice"
                && (string)grown["catalog"]!["catalog_version"]! == "2026.11.01-1" && grown["complete"]!.GetValue<bool>() == false
                && grownContext.Contains("\"id\":\"newvoice\"") && grownContext.Contains("New Voice (GPU / test)") && grownContext.Contains("\"installed\":\"unknown\"")
                && grownContext.Contains("mention the drift") && grownContext.Contains("INCOMPLETE")
                && !AssistantViewModel.DeveloperInstructions.Contains("newvoice") && !AssistantViewModel.ToolDeveloperInstructions.Contains("newvoice"),
-            "A 19th runtime catalog entry must reach the context with drift noted and its unknown state, with no prompt or source change.");
+            "A 20th runtime catalog entry must reach the context with drift noted and its unknown state, with no prompt or source change.");
         foreach (var (label, items, schema, expected) in new[]
                  {
                      ("duplicate id", embeddedItems.Append(CatalogItem("xtts", "present")), "1", "launcher_rejected"),

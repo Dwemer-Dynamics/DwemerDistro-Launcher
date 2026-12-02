@@ -24,7 +24,7 @@ public sealed partial class ComponentCatalog
     public const int MaxSegments = 10;
     public const int MaxLabelChars = 64;
     internal const string ResourceName = "DwemerDistro.Launcher.Wpf.Resources.dwemerdistro-components.json";
-    public static readonly IReadOnlyList<string> Roles = ["llm", "embeddings", "tts", "stt", "mcp", "dashboard", "gpu_runtime"];
+    public static readonly IReadOnlyList<string> Roles = ["llm", "embeddings", "tts", "stt", "mcp", "dashboard", "gpu_runtime", "runtime"];
     private static readonly string[] Roots = ["/home/dwemer/", "/var/www/html/", "/usr/"];
     private static readonly string[] LeafKinds = ["exists", "file", "dir", "glob", "which"];
     // which: a program name from this closed set; Core looks it up in a fixed PATH and never runs it.
