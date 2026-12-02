@@ -924,7 +924,7 @@
                                         <Setter Property="Background" Value="#151515" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SelectedGame.Key}" Value="ECHOES">
-                                                <Setter Property="Background" Value="{DynamicResource GameCenter.Brand.EchoesInk}" />
+                                                <Setter Property="Background" Value="{DynamicResource GameCenter.Brand.EchoesLeaf}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

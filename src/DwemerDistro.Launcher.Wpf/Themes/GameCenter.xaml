@@ -65,10 +65,10 @@
     <SolidColorBrush x:Key="GameCenter.Brand.DialecticTint" Color="#403521" />
     <SolidColorBrush x:Key="GameCenter.Brand.DialecticTintPressed" Color="#312A1D" />
     <!-- Mirthwood: Echoes uses its own palette only where the shared panel is product-specific:
-         the parchment title and the ink backdrop behind its artwork. Woodland and brass live in that
-         artwork; the action controls keep the shared copper and green states. -->
+         the parchment title and the leaf green backdrop behind its artwork, both taken from the
+         ECHOES webpage. The action controls keep the shared copper and green states. -->
     <SolidColorBrush x:Key="GameCenter.Brand.EchoesParchment" Color="#EEE9D9" />
-    <SolidColorBrush x:Key="GameCenter.Brand.EchoesInk" Color="#292D24" />
+    <SolidColorBrush x:Key="GameCenter.Brand.EchoesLeaf" Color="#2C4437" />
 
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource GameCenter.Text}" />
