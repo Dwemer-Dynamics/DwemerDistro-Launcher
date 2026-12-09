@@ -550,8 +550,8 @@ public sealed partial class MainWindowViewModel
 
         var (progressVerb, pastVerb, failureVerb) = DescribeOperation(operation);
         var branchChoice = ServerManagementService.ToBranchChoice(branch);
-        // Main/Beta products name the release as their switch does ("Beta", not "Dev"); Dev-only
-        // Reign and Lorkhan keep the branch name.
+        // Main/Beta products name the release as their switch does ("Beta", not "Dev"); Reign and
+        // Lorkhan pick from a branch list and keep the branch name.
         var branchLabel = item.HasReleaseSwitch ? ServerManagerItemViewModel.ToReleaseName(branch) : branchChoice;
 
         RunOnUi(() => item.BeginOperation($"{progressVerb} ({branchLabel})..."));
