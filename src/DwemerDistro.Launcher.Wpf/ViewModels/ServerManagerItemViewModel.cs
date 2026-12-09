@@ -65,7 +65,8 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         UpdateActionName = BuildUpdateActionName(product);
         Branches = new ObservableCollection<string>(product switch
         {
-            ServerProduct.Reign => new[] { "Dev" },
+            // Reign's production branch is "reign" (shown as Main); Dev is its beta.
+            ServerProduct.Reign => new[] { "Reign", "Dev" },
             ServerProduct.Lorkhan => new[] { "Dev" },
             _ => new[] { "Main", "Dev" }
         });
@@ -81,7 +82,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         RepairCommand = new AsyncRelayCommand(() => _repair(this), () => CanRepair);
         UninstallCommand = new AsyncRelayCommand(() => _uninstall(this), () => CanUninstall);
 
-        // Only Main/Beta products get release switch buttons; Dev-only Reign and Lorkhan get none.
+        // Only Main/Beta products get release switch buttons; Reign uses its branch list and Dev-only Lorkhan gets none.
         ReleaseOptions = HasReleaseSwitch
             ? [new ReleaseOptionViewModel(this, ServerBranchChannel.Main), new ReleaseOptionViewModel(this, ServerBranchChannel.Dev)]
             : [];
@@ -112,7 +113,8 @@ public sealed class ServerManagerItemViewModel : ObservableObject
     public ObservableCollection<string> Branches { get; }
 
     /// <summary>True for products with a Main and a Beta release (CHIM, STOBE, DIALECTIC).</summary>
-    public bool HasReleaseSwitch => Branches.Count > 1;
+    /// <remarks>Reign picks its release from its own branch list instead of the switch buttons.</remarks>
+    public bool HasReleaseSwitch => Branches.Count > 1 && Product is not ServerProduct.Reign;
 
     /// <summary>
     /// The installed Update row's release buttons. Each one only asks to switch; nothing changes
@@ -283,7 +285,14 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         get => _selectedBranch;
         set
         {
-            if (SetProperty(ref _selectedBranch, Product is ServerProduct.Reign or ServerProduct.Lorkhan ? "Dev" : value))
+            // LORKHAN is Dev-only; Reign accepts only its listed branches and otherwise falls back to Main.
+            var branch = value;
+            if (Product is ServerProduct.Lorkhan || (Product is ServerProduct.Reign && !Branches.Contains(value)))
+            {
+                branch = Branches[0];
+            }
+
+            if (SetProperty(ref _selectedBranch, branch))
             {
                 _hasExplicitBranchSelection = true;
                 OnPropertyChanged(nameof(UpdateActionHelpText));
@@ -451,10 +460,12 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         }
 
         // Follow the installed branch until the user stages a different update target.
-        if (Product is not (ServerProduct.Reign or ServerProduct.Lorkhan) && !_hasExplicitBranchSelection && status?.Branch is not null)
+        if (Product is not ServerProduct.Lorkhan && !_hasExplicitBranchSelection && status?.Branch is not null)
         {
             var channel = MapBranchToChannel(status.Branch, status.ProductionBranch, status.DevelopmentBranch);
-            if (channel is not null)
+            // A Reign checkout on a branch it does not list (such as main) keeps the current choice.
+            if (channel is not null
+                && (Product is not ServerProduct.Reign || Branches.Contains(ServerManagementService.ToBranchChoice(channel.Value))))
             {
                 if (SetProperty(ref _selectedBranch, ServerManagementService.ToBranchChoice(channel.Value), nameof(SelectedBranch)))
                 {

@@ -1764,27 +1764,26 @@ try
     var reignItem = new ServerManagerItemViewModel(ServerProduct.Reign, "REIGN",
         _ => Task.CompletedTask, _ => Task.CompletedTask,
         _ => Task.CompletedTask, _ => Task.CompletedTask);
-    reignItem.ApplyStatus(stobeStatus with
-    {
-        Product = ServerProduct.Reign, State = ServerInstallState.Installed,
-        Branch = "unstable", ProductionBranch = "reign", Version = "0.1.0"
-    });
-    Assert(reignItem.Branches.SequenceEqual(new[] { "Dev" })
-           && reignItem.SelectedBranch == "Dev"
-           && reignItem.StatusText == "0.1.0" && reignItem.StatusColor == "LimeGreen",
-        "Reign exposes only Dev, with the shared green installed-version status.");
-    foreach (var hiddenBranch in new[] { "main", "reign", "unstable" })
+    Assert(reignItem.Branches.SequenceEqual(new[] { "Reign", "Dev" })
+           && reignItem.SelectedBranchChannel == ServerBranchChannel.Reign
+           && ServerManagementService.ToBranchToken(reignItem.SelectedBranchChannel) == "reign"
+           && ServerManagementService.ToBranchDisplayName("Reign") == "Main",
+        "Fresh Reign installs default to the reign branch, shown as Main.");
+    foreach (var (installedBranch, expected) in new[] { ("unstable", "Dev"), ("reign", "Reign"), ("main", "Reign"), ("dev", "Dev") })
     {
         reignItem.ApplyStatus(stobeStatus with
         {
             Product = ServerProduct.Reign, State = ServerInstallState.Installed,
-            Branch = hiddenBranch, ProductionBranch = "reign", Version = "0.1.0"
+            Branch = installedBranch, ProductionBranch = "reign", Version = "0.1.0"
         });
-        Assert(reignItem.SelectedBranch == "Dev", "Installed branches cannot restore a hidden Reign choice.");
-        reignItem.SelectedBranch = hiddenBranch;
-        Assert(reignItem.SelectedBranchChannel == ServerBranchChannel.Dev,
-            "Reign install, update and repair must target Dev even for a stale branch selection.");
+        Assert(reignItem.SelectedBranch == expected, $"Reign status on {installedBranch} must select {expected}.");
     }
+    Assert(reignItem.StatusText == "0.1.0" && reignItem.StatusColor == "LimeGreen",
+        "Reign keeps the shared green installed-version status.");
+    reignItem.SelectedBranch = "main";
+    Assert(reignItem.SelectedBranchChannel == ServerBranchChannel.Reign,
+        "An unlisted Reign selection falls back to the reign branch, never main.");
+    reignItem.SelectedBranch = "Dev";
     reignItem.ApplyVersionStatus("dev | 09-14-2026 | 0.1.0 | Update Available", "Yellow", true);
     Assert(reignItem.StatusColor == "Yellow", "Reign update notices use the same yellow as the other mods.");
     reignItem.ApplyStatusError("Version check failed");
@@ -1867,7 +1866,7 @@ try
     switchItem.IsConflictingOperationRunning = false;
     Assert(reignItem.ReleaseOptions.Count == 0 && lorkhanItem.ReleaseOptions.Count == 0
            && reignItem.UpdateTargetChannel == ServerBranchChannel.Dev,
-        "Dev-only Reign and Lorkhan get no release switch and still update on Dev.");
+        "Reign and Lorkhan get no release switch buttons and update on their selected branch.");
 
     var switchCopy = MainWindowViewModel.BuildReleaseSwitchContent("CHIM", ServerBranchChannel.Dev, false);
     var forcedSwitchCopy = MainWindowViewModel.BuildReleaseSwitchContent("CHIM", ServerBranchChannel.Dev, true);

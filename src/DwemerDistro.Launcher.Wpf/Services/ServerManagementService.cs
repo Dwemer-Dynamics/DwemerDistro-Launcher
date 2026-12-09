@@ -261,6 +261,11 @@ public sealed class ServerManagementService(WslService wsl)
     /// </summary>
     public static string ToBranchDisplayName(string? choice)
     {
+        if (string.Equals(choice?.Trim(), "Reign", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Main";
+        }
+
         return string.Equals(choice?.Trim(), "Dev", StringComparison.OrdinalIgnoreCase)
             ? "Beta"
             : choice ?? string.Empty;
