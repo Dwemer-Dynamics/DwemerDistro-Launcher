@@ -1802,29 +1802,20 @@ echo "CHIM-MCP installed and enabled."
             return;
         }
 
-        // Probe the page itself so a stale IsServerRunning flag never blocks a reachable page.
-        if (await IsServerWebPageReachableAsync(url).ConfigureAwait(true))
-        {
-            _processRunner.OpenExternalUrl(url);
-            return;
-        }
-
-        if (IsServerRunning)
-        {
-            MessageBox.Show(
-                $"The server is running, but the {gameKey} Webpage is not responding.\n\n" +
-                "Wait a few moments and try again.",
-                $"{gameKey} Webpage",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
-        }
-
+        // A stopped launcher always asks to start the server first, even if something already
+        // answers on the page's port. Otherwise probe the page so a slow start never blocks it.
         if (!ShouldOfferServerStart(IsServerRunning, IsServerStarting, StartServerCommand.CanExecute(null)))
         {
+            if (await IsServerWebPageReachableAsync(url).ConfigureAwait(true))
+            {
+                _processRunner.OpenExternalUrl(url);
+                return;
+            }
+
             MessageBox.Show(
-                $"The server is already starting, but the {gameKey} Webpage is not responding yet.\n\n" +
-                "Wait a few moments and try again.",
+                IsServerRunning
+                    ? $"The server is running, but the {gameKey} Webpage is not responding.\n\nWait a few moments and try again."
+                    : $"The server is already starting, but the {gameKey} Webpage is not responding yet.\n\nWait a few moments and try again.",
                 $"{gameKey} Webpage",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
