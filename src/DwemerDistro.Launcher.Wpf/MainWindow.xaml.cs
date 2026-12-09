@@ -1007,6 +1007,7 @@ public partial class MainWindow : Window
     private void ApplyHighContrastState()
     {
         HeroArt.Visibility = SystemParameters.HighContrast ? Visibility.Collapsed : Visibility.Visible;
+        HeroBackdrop.Visibility = HeroArt.Visibility;
         HeroHighContrastFallback.Visibility = SystemParameters.HighContrast ? Visibility.Visible : Visibility.Collapsed;
     }
 

@@ -929,6 +929,9 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Grid.Style>
+                                <!-- Decorative blurred landscape that fills the panel around the 16:9 artwork. -->
+                                <Image x:Name="HeroBackdrop" Source="{Binding SelectedGame.BackdropImageSource}" Stretch="UniformToFill"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                                 <Image x:Name="HeroArt" Source="{Binding SelectedGame.HeroImageSource}" Stretch="Uniform"
                                        AutomationProperties.Name="{Binding SelectedGame.Name, StringFormat={}{0} artwork}" />
                                 <Border x:Name="HeroHighContrastFallback" Visibility="Collapsed"
