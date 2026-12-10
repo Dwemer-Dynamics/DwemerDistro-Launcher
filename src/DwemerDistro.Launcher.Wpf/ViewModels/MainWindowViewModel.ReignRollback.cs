@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using DwemerDistro.Launcher.Wpf.Models;
+using DwemerDistro.Launcher.Wpf.Services;
 using DwemerDistro.Launcher.Wpf.Views;
 using Application = System.Windows.Application;
 using MessageBox = System.Windows.MessageBox;
@@ -35,7 +36,8 @@ public sealed partial class MainWindowViewModel
     private async Task OpenReignRollbackWindowAsync()
     {
         if (!ReignManager.CanUseInstalledFeatures) return;
-        var result = await _wsl.RunBashAsync("sudo /usr/local/bin/ddistro_reign rollback-list").ConfigureAwait(true);
+        var result = await _wsl.RunDistroAsUserAsync("root",
+            [ServerManagementService.ManagerCommand, "rollback-list", "reign"]).ConfigureAwait(true);
         if (!result.Succeeded)
             throw new InvalidOperationException("Could not list retained Reign builds. Update DwemerDistro Core and try again.");
         var targets = ParseReignRollbackTargets(result.StandardOutput);
@@ -64,7 +66,8 @@ public sealed partial class MainWindowViewModel
         bool succeeded = false;
         try
         {
-            var result = await _wsl.RunBashAsync("sudo /usr/local/bin/ddistro_reign rollback " + target.Ref,
+            var result = await _wsl.RunDistroAsUserAsync("root",
+                [ServerManagementService.ManagerCommand, "rollback", "reign", target.Ref],
                 text => AppendLog(text)).ConfigureAwait(true);
             succeeded = result.Succeeded;
             if (succeeded) window.Close();
