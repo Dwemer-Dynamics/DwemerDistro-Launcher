@@ -4958,9 +4958,14 @@ fi
             AppendLog($"WSL shutdown note: {GetCommandError(shutdownResult)}{Environment.NewLine}", "yellow");
         }
 
-        if (await _wsl.DistroRunningAsync().ConfigureAwait(false))
+        // Another program using WSL can start the distro again right after the shutdown, so
+        // stopping it is retried a few times before giving up.
+        const int stopAttempts = 3;
+        for (var attempt = 1; attempt <= stopAttempts && await _wsl.DistroRunningAsync().ConfigureAwait(false); attempt++)
         {
-            AppendLog("WSL shutdown did not stop Dwemer Distro cleanly. Falling back to terminate." + Environment.NewLine, "yellow");
+            AppendLog(
+                $"{LauncherConstants.DistroName} is still running. Stopping it again (attempt {attempt} of {stopAttempts})...{Environment.NewLine}",
+                "yellow");
             var terminateResult = await _wsl.TerminateDistroAsync().ConfigureAwait(false);
             if (!terminateResult.Succeeded)
             {
@@ -4970,12 +4975,15 @@ fi
                     AppendLog($"WSL stop note: {note}{Environment.NewLine}", "yellow");
                 }
             }
+
+            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
         }
 
         if (await _wsl.DistroRunningAsync().ConfigureAwait(false))
         {
             throw new InvalidOperationException(
-                $"{LauncherConstants.DistroName} is still running, so Windows compaction was not attempted.");
+                $"{LauncherConstants.DistroName} kept starting again, so Windows compaction was not attempted. " +
+                "Another program is using WSL. Close any WSL terminals, editors or \\\\wsl.localhost Explorer windows, then run Compact Distro again.");
         }
 
         _serverProcess = null;
