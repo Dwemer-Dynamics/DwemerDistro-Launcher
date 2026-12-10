@@ -11,7 +11,7 @@ public partial class CompactDistroOfferWindow : Window
     public CompactDistroOfferWindow(string reclaimableSize)
     {
         InitializeComponent();
-        HeadingTextBlock.Text = $"Free up about {reclaimableSize} on your PC";
+        HeadingTextBlock.Text = $"Free up {reclaimableSize} in DwemerDistro";
         // Focus starts on Not Now, because Free Up Space stops the server.
         Loaded += (_, _) => NotNowButton.Focus();
     }

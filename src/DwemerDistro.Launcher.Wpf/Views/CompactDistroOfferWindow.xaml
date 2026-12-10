@@ -60,17 +60,12 @@
                        FontWeight="Bold"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource GameCenter.CopperStrong}" />
-            <TextBlock Margin="0,6,0,0"
-                       FontFamily="Trebuchet MS"
-                       FontSize="12"
-                       TextWrapping="Wrap"
-                       Text="The distro's disk file is holding space it no longer uses. Compact Distro hands it back to Windows." />
-            <TextBlock Margin="0,12,0,0"
+            <TextBlock Margin="0,8,0,0"
                        FontFamily="Trebuchet MS"
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource GameCenter.TextMuted}"
-                       Text="Takes a few minutes. The server and WSL stop, and Windows asks for administrator approval. Your mods, voices, databases and settings are kept." />
+                       Text="Takes a few minutes. The server stops and Windows asks for admin approval. Your mods, voices and settings are kept." />
         </StackPanel>
 
         <Border Grid.Row="2"
