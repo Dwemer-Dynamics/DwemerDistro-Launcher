@@ -1233,6 +1233,14 @@ echo "CHIM-MCP installed and enabled."
 
     private async Task OfferStartupCompactAsync(long reclaimableBytes)
     {
+        // Other startup checks, and the space check that queued this, are usually still finishing,
+        // so wait briefly for the launcher to go idle instead of dropping the offer.
+        var idleDeadline = DateTime.UtcNow + TimeSpan.FromMinutes(2);
+        while (!CanStartExclusiveDistroOperation() && DateTime.UtcNow < idleDeadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+        }
+
         // Re-checked here: an update, another maintenance task or a game may have started since the check.
         if (_systemUpgradeBlocksWrites || !CanStartExclusiveDistroOperation() || Pg17UpdateMigration.FindRunningGames().Count > 0)
         {
@@ -1240,6 +1248,7 @@ echo "CHIM-MCP installed and enabled."
             return;
         }
 
+        LauncherLogService.Startup($"Compact Distro offer shown for {FormatByteSize(reclaimableBytes)}.");
         var offer = new Views.CompactDistroOfferWindow(FormatByteSize(reclaimableBytes))
         {
             Owner = Application.Current.MainWindow
