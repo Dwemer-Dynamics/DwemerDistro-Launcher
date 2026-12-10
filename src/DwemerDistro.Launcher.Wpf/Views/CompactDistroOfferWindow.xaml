@@ -65,7 +65,7 @@
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource GameCenter.TextMuted}"
-                       Text="Takes a few minutes. The server stops and Windows asks for admin approval. Your mods, voices and settings are kept." />
+                       Text="Takes a few minutes. The server and WSL stop, and Windows asks for admin approval. Your mods, voices and settings are kept." />
         </StackPanel>
 
         <Border Grid.Row="2"
