@@ -1645,7 +1645,7 @@
                                                 <StackPanel>
                                                     <Button Content="REIGN Logs" Command="{Binding OpenReignLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open REIGN Logs"
-                                                            AutomationProperties.HelpText="Select the local Bannerlord reignbeta.log in File Explorer, or open its folder if the log has not been created yet." />
+                                                            AutomationProperties.HelpText="Select the local Bannerlord reign.log in File Explorer, or open its folder if the log has not been created yet." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                         </StackPanel>
@@ -1683,7 +1683,7 @@
                                                 <StackPanel>
                                                     <Button Content="REIGN Logs" Command="{Binding OpenReignLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open REIGN Logs"
-                                                            AutomationProperties.HelpText="Select the local Bannerlord reignbeta.log in File Explorer, or open its folder if the log has not been created yet." />
+                                                            AutomationProperties.HelpText="Select the local Bannerlord reign.log in File Explorer, or open its folder if the log has not been created yet." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
@@ -1723,7 +1723,7 @@
                                                 <StackPanel>
                                                     <Button Content="REIGN Logs" Command="{Binding OpenReignLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open REIGN Logs"
-                                                            AutomationProperties.HelpText="Select the local Bannerlord reignbeta.log in File Explorer, or open its folder if the log has not been created yet." />
+                                                            AutomationProperties.HelpText="Select the local Bannerlord reign.log in File Explorer, or open its folder if the log has not been created yet." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">

@@ -1587,7 +1587,7 @@ echo "CHIM-MCP installed and enabled."
                 BuildStobeModLogCandidates()),
             "LORKHAN" => new LocalGameLogTarget("openmw.log", "LORKHAN / OpenMW",
                 BuildLorkhanLogCandidates(documentsFolder)),
-            "REIGN" => new LocalGameLogTarget("reignbeta.log", "Mount & Blade II: Bannerlord",
+            "REIGN" => new LocalGameLogTarget("reign.log", "Mount & Blade II: Bannerlord",
                 BuildReignModLogCandidates()),
             _ => null
         };
@@ -4220,7 +4220,7 @@ echo "CHIM-MCP installed and enabled."
                     && root.GetString() is { Length: > 2 } moduleRoot
                     && char.IsLetter(moduleRoot[0]) && moduleRoot[1] == ':'
                     && Path.IsPathFullyQualified(moduleRoot))
-                    candidates.Add(Path.Combine(moduleRoot, "logs", "reignbeta.log"));
+                    candidates.Add(Path.Combine(moduleRoot, "logs", "reign.log"));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -4231,7 +4231,7 @@ echo "CHIM-MCP installed and enabled."
         foreach (var library in GetSteamLibraryPaths().Prepend(
                      Environment.ExpandEnvironmentVariables(@"%ProgramFiles(x86)%\Steam")))
             candidates.Add(Path.Combine(library, "steamapps", "common", "Mount & Blade II Bannerlord",
-                "Modules", "ReignBeta", "logs", "reignbeta.log"));
+                "Modules", "Reign", "logs", "reign.log"));
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 

@@ -4514,10 +4514,10 @@ try
         "LORKHAN must share absolute OpenMW log candidates with diagnostics and honor redirected Documents.");
 
     var reignLogTarget = MainWindowViewModel.ResolveLocalGameLogTarget("REIGN", redirectedDocuments);
-    Assert(reignLogTarget is not null && reignLogTarget.LogFileName == "reignbeta.log"
+    Assert(reignLogTarget is not null && reignLogTarget.LogFileName == "reign.log"
            && reignLogTarget.Candidates.Length > 0
            && reignLogTarget.Candidates.All(path => Path.IsPathFullyQualified(path)
-               && path.EndsWith(@"\logs\reignbeta.log", StringComparison.OrdinalIgnoreCase)),
+               && path.EndsWith(@"\logs\reign.log", StringComparison.OrdinalIgnoreCase)),
         "Reign must resolve an absolute client log location without starting the game or server.");
     Assert(MainWindowViewModel.ResolveLocalGameLogTarget("UNKNOWN", redirectedDocuments) is null
            && MainWindowViewModel.ResolveLocalGameLogTarget(null, redirectedDocuments) is null,
