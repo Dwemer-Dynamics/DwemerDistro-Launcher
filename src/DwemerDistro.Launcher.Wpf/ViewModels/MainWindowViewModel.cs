@@ -1240,14 +1240,11 @@ echo "CHIM-MCP installed and enabled."
             return;
         }
 
-        var answer = MessageBox.Show(
-            $"About {FormatByteSize(reclaimableBytes)} of unused distro space can be handed back to Windows.\n\n" +
-            BuildCompactDistroConfirmation(),
-            CompactDistroSettingName,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes)
+        var offer = new Views.CompactDistroOfferWindow(FormatByteSize(reclaimableBytes))
+        {
+            Owner = Application.Current.MainWindow
+        };
+        if (offer.ShowDialog() != true)
         {
             AppendLog("Compact Distro offer declined. It is offered again the next time the launcher opens." + Environment.NewLine);
             return;
@@ -4651,7 +4648,7 @@ fi
         }
 
         // Defaults to No because this stops every WSL distro on the machine. The launch-time offer
-        // already showed this same text, so it is not asked twice.
+        // already asked, so it is not asked twice.
         var confirmed = alreadyConfirmed
             ? MessageBoxResult.Yes
             : MessageBox.Show(
