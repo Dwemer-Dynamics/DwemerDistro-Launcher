@@ -51,7 +51,7 @@ public sealed class ProviderKeyRow : INotifyPropertyChanged {
     }
     public static string DisplayProvider(string provider)=>provider switch {
         "openrouter"=>"OpenRouter", "openai"=>"OpenAI", "google"=>"Google", "azure"=>"Azure", "elevenlabs"=>"ElevenLabs",
-        "nano_gpt"=>"Nano-GPT", "deepl"=>"DeepL", "custom_openai"=>"Custom", _=>char.ToUpperInvariant(provider[0])+provider[1..]
+        "nano_gpt"=>"Nano-GPT", "deepl"=>"DeepL", "ollama_cloud"=>"Ollama Cloud", "custom_openai"=>"Custom", _=>char.ToUpperInvariant(provider[0])+provider[1..]
     };
     public void PendingChanged(bool pending) { if(pending) SetTestResult("",""); _pending=pending; Changed(nameof(CanTest)); Changed(nameof(TestHint)); Changed(nameof(HasPending)); Changed(nameof(ShowOrigin)); Changed(nameof(CanSave)); }
     public void Reveal(string secret) { _revealed=secret; _shown=true; Changed(nameof(Revealed)); Changed(nameof(IsRevealed)); Changed(nameof(RevealLabel)); }
