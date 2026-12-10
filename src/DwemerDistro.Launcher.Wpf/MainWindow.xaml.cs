@@ -71,6 +71,11 @@ public partial class MainWindow : Window
         SourceInitialized += MainWindow_SourceInitialized;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         _viewModel.ApiKeysPageRequested += (_, _) => ApiKeysNavButton.IsChecked = true;
+        // Opens the console without taking focus from the control the user just used.
+        _viewModel.ConsoleRequested += (_, _) =>
+        {
+            if (!_shutdownStarted && !_isConsoleExpanded) ToggleConsole();
+        };
         _viewModel.StartupDistroUpdateNoticeRaised += ViewModel_StartupDistroUpdateNoticeRaised;
         _viewModel.DebianUpgradeNoticeRaised += ViewModel_DebianUpgradeNoticeRaised;
         _viewModel.LmStudioTestRequested += ViewModel_LmStudioTestRequested;

@@ -749,6 +749,7 @@ public sealed partial class MainWindowViewModel
 
             var packageLabel = $"{package.Release} ({MirthwoodEchoesService.ChannelLabel(package.Channel)})";
             SetEchoesStatus($"Installing {packageLabel}...", ServerManagerItemViewModel.BusyColor);
+            RequestConsole();
             AppendLog($"Installing {EchoesTitle} {packageLabel} into {_wsl.DistroName}...{Environment.NewLine}");
             LauncherLogService.Operation($"START Mirthwood: Echoes installer {packageLabel}; distro {_wsl.DistroName}");
             if (EchoesPackageUnsupported(package, readiness) is { } unsupportedPackage)

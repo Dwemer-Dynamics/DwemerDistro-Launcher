@@ -160,6 +160,7 @@ public sealed partial class MainWindowViewModel
             }
 
             SetDatabaseMaintenanceStatus("Clearing CHIM request logs...", CompactDistroBusyColor);
+            RequestConsole();
             AppendLog($"{actionName}...{Environment.NewLine}");
             var result = await _wsl.RunDatabaseMaintenanceAsync(ChimRequestLogMaintenance.BuildClearArguments(preview.Token), text => AppendLog(text))
                 .ConfigureAwait(true);

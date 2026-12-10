@@ -555,6 +555,7 @@ public sealed partial class MainWindowViewModel
         var branchLabel = item.HasReleaseSwitch ? ServerManagerItemViewModel.ToReleaseName(branch) : branchChoice;
 
         RunOnUi(() => item.BeginOperation($"{progressVerb} ({branchLabel})..."));
+        RequestConsole();
         AppendLog(
             $"{Environment.NewLine}{progressVerb} {item.DisplayName} on the {branchLabel} {(item.HasReleaseSwitch ? "release" : "branch")}...{Environment.NewLine}",
             "green");
@@ -861,6 +862,7 @@ public sealed partial class MainWindowViewModel
         }
 
         RunOnUi(() => item.BeginOperation("Uninstalling..."));
+        RequestConsole();
         AppendLog($"{Environment.NewLine}Uninstalling {item.DisplayName}...{Environment.NewLine}", "green");
 
         var succeeded = false;

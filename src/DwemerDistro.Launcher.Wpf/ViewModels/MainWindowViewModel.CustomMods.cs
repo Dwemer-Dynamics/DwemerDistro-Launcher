@@ -767,6 +767,7 @@ public sealed partial class MainWindowViewModel
         Func<string, Action<string>?, CancellationToken, Task<Models.CommandResult>> operation)
     {
         CustomModsStatusText = $"{label} {mod.Name}…";
+        RequestConsole();
         AppendLog($"{label} custom mod {mod.Name}.{Environment.NewLine}");
         try
         {
