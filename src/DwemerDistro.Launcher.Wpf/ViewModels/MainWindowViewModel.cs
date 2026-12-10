@@ -101,6 +101,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         "Another server, component, or system operation is already running.";
     private const string DistroStorageProbeCommand = "command -v ddistro_storage >/dev/null 2>&1";
     private const string DistroStorageCleanupCommand = "ddistro_storage safe-cleanup";
+    // The launch-time Compact Distro offer appears only when at least this much would come back.
+    private const long StartupCompactOfferMinimumBytes = 10L * 1024 * 1024 * 1024;
+    // Disk-file bytes the last Compact Distro could not hand back, so later estimates leave them out.
+    private static readonly string CompactDistroResidualPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DwemerDistro", "compact-distro-residual.txt");
 
     // The top button says what it does; only a confirmed available update says so instead.
     internal const string SystemUpdateDefaultButtonText = "Update Distro";
@@ -326,7 +331,7 @@ echo "CHIM-MCP installed and enabled."
         ViewApacheLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /var/log/apache2/error.log"), CanAccessDistro);
         FixWslDnsCommand = new AsyncRelayCommand(FixWslDnsAsync, () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
         DistroDoctorCommand = new RelayCommand(OpenDistroDoctorWindow, CanWriteDistro);
-        CompactDistroCommand = new AsyncRelayCommand(CompactDistroAsync, () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
+        CompactDistroCommand = new AsyncRelayCommand(() => CompactDistroAsync(), () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
         InitializeDatabaseMaintenanceCommands();
         OpenCudaConfigCommand = new RelayCommand(() => _ = OpenCudaConfigWindowAsync(), CanWriteDistro);
         OpenApiKeysCommand = new RelayCommand(OpenApiKeysWindow, CanWriteDistro);
@@ -1084,6 +1089,7 @@ echo "CHIM-MCP installed and enabled."
                 // Queued last, and only on this branch: the automatic system update must never race
                 // Quickstart's own install and update steps, or the release notice it would sit behind.
                 QueueLauncherVersionSync();
+                QueueStartupCompactOffer();
                 return;
             }
         }
@@ -1183,6 +1189,68 @@ echo "CHIM-MCP installed and enabled."
             accessesDistro: true);
         if (queued) Volatile.Write(ref _assistantStartupSyncQueued, true);
         else ReleaseAssistantStartupHold("DwemerDistro maintenance is running, so the assistant did not connect automatically. Press Connect when it finishes.");
+    }
+
+    /// <summary>
+    /// Once per launch, offers Compact Distro when the distro's disk file is at least
+    /// <see cref="StartupCompactOfferMinimumBytes"/> larger than its files, minus what the last
+    /// compaction could not hand back. Waits for the startup data checks so it never races them.
+    /// </summary>
+    private void QueueStartupCompactOffer()
+    {
+        _ = Task.Run(async () =>
+        {
+            try { await Task.WhenAll(_startupDataTasks).ConfigureAwait(false); }
+            catch (Exception ex) { LauncherLogService.Startup($"Startup data checks ended with {ex.GetType().Name}."); }
+
+            QueueBackgroundTask("Distro space check", async cancellationToken =>
+            {
+                var vhdxPath = NormalizeDistroVhdxPath(_wsl.GetDistroVhdxPath());
+                if (vhdxPath is null || !File.Exists(vhdxPath)) return;
+                var usedBytes = await ReadDistroUsedBytesAsync().ConfigureAwait(false);
+                if (usedBytes is null) return;
+
+                long residualBytes = 0;
+                try
+                {
+                    if (File.Exists(CompactDistroResidualPath))
+                        long.TryParse(File.ReadAllText(CompactDistroResidualPath).Trim(), out residualBytes);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Without the saved residual the estimate is only higher, never unsafe.
+                }
+
+                var reclaimableBytes = new FileInfo(vhdxPath).Length - usedBytes.Value - Math.Max(0, residualBytes);
+                LauncherLogService.Startup($"Distro space check: about {FormatByteSize(Math.Max(0, reclaimableBytes))} can be reclaimed.");
+                if (reclaimableBytes < StartupCompactOfferMinimumBytes) return;
+
+                // Shown after this check releases the distro, so Compact Distro can take it exclusively.
+                _ = _dispatcher.InvokeAsync(() => OfferStartupCompactAsync(reclaimableBytes));
+            }, StartupVersionCheckTimeout, accessesDistro: true);
+        });
+    }
+
+    private async Task OfferStartupCompactAsync(long reclaimableBytes)
+    {
+        // Re-checked here: an update, another maintenance task or a game may have started since the check.
+        if (_systemUpgradeBlocksWrites || !CanStartExclusiveDistroOperation() || Pg17UpdateMigration.FindRunningGames().Count > 0)
+        {
+            LauncherLogService.Startup("Compact Distro offer skipped because the launcher or a game is busy.");
+            return;
+        }
+
+        var offer = new Views.CompactDistroOfferWindow(FormatByteSize(reclaimableBytes))
+        {
+            Owner = Application.Current.MainWindow
+        };
+        if (offer.ShowDialog() != true)
+        {
+            AppendLog("Compact Distro offer declined. It is offered again the next time the launcher opens." + Environment.NewLine);
+            return;
+        }
+
+        await CompactDistroAsync(alreadyConfirmed: true).ConfigureAwait(true);
     }
 
     private void ShowPendingDedicatedTtsPortsNotice()
@@ -4558,7 +4626,7 @@ fi
         lines.Add("");
     }
 
-    private async Task CompactDistroAsync()
+    private async Task CompactDistroAsync(bool alreadyConfirmed = false)
     {
         if (!CanStartExclusiveDistroOperation())
         {
@@ -4579,13 +4647,16 @@ fi
             return;
         }
 
-        // Defaults to No because this stops every WSL distro on the machine.
-        var confirmed = MessageBox.Show(
-            BuildCompactDistroConfirmation(),
-            CompactDistroSettingName,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
+        // Defaults to No because this stops every WSL distro on the machine. The launch-time offer
+        // already asked, so it is not asked twice.
+        var confirmed = alreadyConfirmed
+            ? MessageBoxResult.Yes
+            : MessageBox.Show(
+                BuildCompactDistroConfirmation(),
+                CompactDistroSettingName,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
 
         if (confirmed != MessageBoxResult.Yes)
         {
@@ -4773,6 +4844,20 @@ fi
             var afterSnapshot = TryGetFileProgressSnapshot(stoppedVhdxPath);
             var summary = BuildCompactDistroSummary(beforeSnapshot, afterSnapshot, cleanedBytes);
             AppendLog(summary + Environment.NewLine, "green");
+            if (afterSnapshot is not null && usedBytesAfterCleanup is not null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(CompactDistroResidualPath)!);
+                    File.WriteAllText(
+                        CompactDistroResidualPath,
+                        Math.Max(0, afterSnapshot.Value.Length - usedBytesAfterCleanup.Value).ToString());
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    LauncherLogService.Operation($"Could not save the Compact Distro residual: {ex.Message}");
+                }
+            }
 
             SetCompactDistroStatus($"Done. {summary} The server is stopped.", CompactDistroSuccessColor);
             MessageBox.Show(
