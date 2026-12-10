@@ -1588,6 +1588,12 @@ echo "CHIM-MCP installed and enabled."
                 IsServerStarting = false;
                 StartButtonText = "Start Server";
             }
+
+            // A server that never became ready leaves its output as the only explanation.
+            if (Volatile.Read(ref readyAnnounced) == 0 && !_shutdownCts.IsCancellationRequested)
+            {
+                RequestConsole();
+            }
         }
     }
 
@@ -2058,6 +2064,7 @@ echo "CHIM-MCP installed and enabled."
             .Where(update => ShouldUpdateProduct(update.Product.State))
             .ToArray();
 
+        RequestConsole();
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _systemUpdateCompletion = completion.Task;
         var batchSucceeded = false;
@@ -3495,6 +3502,7 @@ echo "CHIM-MCP installed and enabled."
             return;
         }
 
+        RequestConsole();
         var completed = false;
         try
         {
@@ -3558,6 +3566,7 @@ echo "CHIM-MCP installed and enabled."
             "/var/www/html/HerikaServer/log/chim.log " +
             "/var/www/html/HerikaServer/log/vision.log; do " +
             "if [ -f \"$file\" ]; then mv \"$file\" \"${file}.bak\"; fi; done; echo LOGS_CLEANED";
+        RequestConsole();
         var result = await _wsl.RunBashAsync(command, text => AppendLog(text)).ConfigureAwait(false);
         AppendLog(result.Succeeded ? "Logs cleaned." + Environment.NewLine : "Failed to clean logs." + Environment.NewLine, result.Succeeded ? "green" : "red");
     }
@@ -4693,6 +4702,7 @@ fi
         // The row says it is working before the first WSL round trip, so an earlier run's terminal
         // status can never be mistaken for this one's result.
         SetCompactDistroStatus(CompactDistroPreparingStatus, CompactDistroBusyColor);
+        RequestConsole();
         var endedSafely = true;
         try
         {
@@ -5032,6 +5042,7 @@ fi
             return;
         }
 
+        RequestConsole();
         var endedSafely = true;
         try
         {
@@ -5230,6 +5241,7 @@ fi
             return;
         }
 
+        RequestConsole();
         try
         {
             Directory.CreateDirectory(installPath);
@@ -6439,6 +6451,7 @@ fi
 
         if (serverKey == "lorkhan" && !LorkhanManager.CanUseInstalledFeatures) return;
         if (serverKey == "lorkhan") LorkhanManager.BeginOperation("Rolling back LorkhanServer...");
+        RequestConsole();
         try
         {
             AppendLog($"Rolling back {config.DisplayName} to {target.Label}..." + Environment.NewLine);
@@ -6915,6 +6928,12 @@ fi
             CanUpdateLauncher = canUpdate;
         });
     }
+
+    /// <summary>Raised when an operation the user started writes its progress to the console; the window opens it.</summary>
+    public event EventHandler? ConsoleRequested;
+
+    // Opens the console for an operation the user started. Background checks never call this.
+    private void RequestConsole() => RunOnUi(() => ConsoleRequested?.Invoke(this, EventArgs.Empty));
 
     // All console writes share one FIFO queue so UI-thread and background messages keep call order.
     private void AppendLog(string text, string? tag = null)

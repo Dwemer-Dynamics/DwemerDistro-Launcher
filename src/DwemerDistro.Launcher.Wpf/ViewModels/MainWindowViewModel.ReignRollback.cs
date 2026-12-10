@@ -60,6 +60,7 @@ public sealed partial class MainWindowViewModel
             "Confirm ReignServer Rollback", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         if (!ReignManager.CanUseInstalledFeatures) return;
         ReignManager.BeginOperation("Rolling back ReignServer...");
+        RequestConsole();
         bool succeeded = false;
         try
         {
