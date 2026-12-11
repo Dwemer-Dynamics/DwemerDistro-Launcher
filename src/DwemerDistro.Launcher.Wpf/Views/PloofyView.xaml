@@ -209,7 +209,7 @@
                                 <Run Text="their next line." Foreground="#00E5FF" />
                             </TextBlock>
                             <TextBlock Style="{StaticResource Ploofy.Body}" FontSize="14" Margin="0,8,0,0" MaxWidth="470" HorizontalAlignment="Left"
-                                       Text="Roleplay AI models for games and stories. Use them across DwemerDistro mods or any OpenAI-compatible client." />
+                                       Text="Ploofy is an AI provider that provides fine-tuned roleplay models." />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="170" Margin="16,0,0,0">
                             <Button Style="{StaticResource Ploofy.Button}" Click="Link_Click" Tag="https://ploofy.ai/portal?join=1" Margin="0,0,0,10"
@@ -282,7 +282,7 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <Border Style="{StaticResource Ploofy.Card}">
+                    <Border Style="{StaticResource Ploofy.Card}" BorderBrush="{StaticResource Ploofy.Line}" Background="{StaticResource Ploofy.HighlightFill}">
                         <DockPanel>
                             <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE72E;" />
                             <StackPanel>
@@ -318,7 +318,7 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <Border Style="{StaticResource Ploofy.Card}" BorderBrush="{StaticResource Ploofy.Line}" Background="{StaticResource Ploofy.HighlightFill}">
+                    <Border Style="{StaticResource Ploofy.Card}">
                         <DockPanel>
                             <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE8C8;" />
                             <StackPanel>
