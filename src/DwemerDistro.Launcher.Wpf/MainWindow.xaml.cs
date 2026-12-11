@@ -983,6 +983,9 @@ public partial class MainWindow : Window
             case Key.A:
                 AssistantNavButton.IsChecked = true;
                 return true;
+            case Key.P:
+                PloofyNavButton.IsChecked = true;
+                return true;
             case Key.Space:
                 SystemCommands.ShowSystemMenu(this, PointToScreen(new System.Windows.Point(8, 36)));
                 return true;
@@ -1000,6 +1003,7 @@ public partial class MainWindow : Window
             3 => LogsLandmark,
             4 => AssistantLandmark,
             5 => ApiKeysHost,
+            6 => PloofyLandmark,
             _ => _viewModel.IsLmStudioView ? LmStudioLandmark : LibraryLandmark
         };
         // Visual order: the full-width header, the sidebar's game list and utilities, then the page and console.
