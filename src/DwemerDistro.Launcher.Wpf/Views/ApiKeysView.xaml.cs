@@ -72,7 +72,7 @@ public sealed record ServiceInfo(string? Icon, string Monogram, string? Url, str
     public bool HasIcon => Icon is not null;
     public bool HasSite => Site is not null;
     public static ServiceInfo For(string provider,string? origin,string? kind)=>provider switch {
-        "openrouter"=>Known("openrouter","https://openrouter.ai/settings/keys",["LLM"],"One key for hundreds of chat models from many AI companies. Pay per use."),
+        "openrouter"=>Known("openrouter","https://openrouter.ai/settings/keys",["LLM","TTS"],"One key for hundreds of chat models and text-to-speech voices from many AI companies. Pay per use."),
         "ploofy"=>new("/Assets/ploofy-icon.png","","https://ploofy.ai/portal","ploofy.ai",["LLM"],"Roleplay-tuned chat models on Ploofy's own hardware. Free alpha: see the Ploofy tab."),
         "nano_gpt"=>Known("nano-gpt","https://nano-gpt.com/api",["LLM"],"Pay-as-you-go access to many chat models with one key."),
         "atlascloud"=>Known("atlascloud","https://www.atlascloud.ai/",["LLM"],"Hosted chat models with one key."),
