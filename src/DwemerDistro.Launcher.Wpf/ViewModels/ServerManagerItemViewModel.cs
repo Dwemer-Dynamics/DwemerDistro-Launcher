@@ -55,7 +55,8 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         Func<ServerManagerItemViewModel, Task> update,
         Func<ServerManagerItemViewModel, Task> repair,
         Func<ServerManagerItemViewModel, Task> uninstall,
-        Func<ServerManagerItemViewModel, ServerBranchChannel, Task>? switchRelease = null)
+        Func<ServerManagerItemViewModel, ServerBranchChannel, Task>? switchRelease = null,
+        Action<ServerManagerItemViewModel>? showChangelog = null)
     {
         Product = product;
         GameKey = gameKey;
@@ -81,6 +82,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         UpdateCommand = new AsyncRelayCommand(() => _update(this), () => CanUpdateInstalledRelease);
         RepairCommand = new AsyncRelayCommand(() => _repair(this), () => CanRepair);
         UninstallCommand = new AsyncRelayCommand(() => _uninstall(this), () => CanUninstall);
+        ChangelogCommand = new RelayCommand(() => showChangelog?.Invoke(this));
 
         // Only Main/Beta products get release switch buttons; Reign uses its branch list and Dev-only Lorkhan gets none.
         ReleaseOptions = HasReleaseSwitch
@@ -178,6 +180,9 @@ public sealed class ServerManagerItemViewModel : ObservableObject
     public AsyncRelayCommand RepairCommand { get; }
 
     public AsyncRelayCommand UninstallCommand { get; }
+
+    /// <summary>Opens the changelog of the release Update keeps: the newest beta on Dev, otherwise the newest release.</summary>
+    public RelayCommand ChangelogCommand { get; }
 
     public ServerInstallState State => _state;
 

@@ -29,6 +29,7 @@ public sealed partial class MainWindowViewModel
     private bool _echoesBranchChosen;
 
     public AsyncRelayCommand OpenEchoesCommand { get; private set; } = null!;
+    public RelayCommand ShowEchoesChangelogCommand { get; private set; } = null!;
     public AsyncRelayCommand InstallEchoesReleaseCommand { get; private set; } = null!;
     public AsyncRelayCommand InstallEchoesPackageCommand { get; private set; } = null!;
     public AsyncRelayCommand CheckEchoesPrerequisitesCommand { get; private set; } = null!;
@@ -108,6 +109,7 @@ public sealed partial class MainWindowViewModel
         InstallEchoesReleaseCommand = new AsyncRelayCommand(() => InstallEchoesAsync(fromRelease: true), CanStartEchoesOperation);
         InstallEchoesPackageCommand = new AsyncRelayCommand(() => InstallEchoesAsync(fromRelease: false), CanStartEchoesOperation);
         CheckEchoesPrerequisitesCommand = new AsyncRelayCommand(CheckEchoesPrerequisitesAsync, CanStartEchoesOperation);
+        ShowEchoesChangelogCommand = new RelayCommand(() => ShowModChangelog("ECHOES", SelectedEchoesChannel == EchoesChannel.Beta));
         RefreshEchoesCompanion(updateStatus: true);
     }
 

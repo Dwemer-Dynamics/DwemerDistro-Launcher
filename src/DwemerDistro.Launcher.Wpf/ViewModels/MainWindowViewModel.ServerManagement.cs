@@ -123,7 +123,8 @@ public sealed partial class MainWindowViewModel
             UpdateServerAsync,
             RepairServerAsync,
             UninstallServerAsync,
-            SwitchReleaseAsync);
+            SwitchReleaseAsync,
+            item => ShowModChangelog(item.GameKey, item.UpdateTargetChannel == ServerBranchChannel.Dev));
     }
 
     public ServerManagerItemViewModel? FindServerManager(string? gameKey)
@@ -800,6 +801,40 @@ public sealed partial class MainWindowViewModel
     internal static void ShowServerUpdateFailure(string displayName, string details)
     {
         ShowOwnedServerDialog(BuildServerUpdateFailureContent(displayName, details));
+    }
+
+    /// <summary>Changelogs already loaded this session, by mod and channel, so reopening one asks GitHub nothing.</summary>
+    private readonly Dictionary<(string Mod, bool Beta), ModChangelog> _modChangelogs = new();
+
+    /// <summary>Opens the changelog window for a mod's normal or beta release, loading it on first use.</summary>
+    private void ShowModChangelog(string modKey, bool beta)
+    {
+        if (ModChangelogService.RepositoryFor(modKey) is not { } repository)
+        {
+            return;
+        }
+
+        var window = new ModChangelogWindow(modKey, async cancellationToken =>
+        {
+            if (_modChangelogs.TryGetValue((modKey, beta), out var cached))
+            {
+                return cached;
+            }
+
+            var changelog = await ModChangelogService.GetAsync(_httpClient, repository, beta, cancellationToken).ConfigureAwait(true);
+            if (changelog is not null)
+            {
+                _modChangelogs[(modKey, beta)] = changelog;
+            }
+
+            return changelog;
+        });
+        if (Application.Current?.MainWindow is { IsVisible: true } owner)
+        {
+            window.Owner = owner;
+        }
+
+        window.Show();
     }
 
     /// <summary>
