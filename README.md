@@ -27,7 +27,7 @@ Having Ubuntu (or any other WSL distro) installed does not supply DwemerDistro. 
 ## Scope
 
 - Native Windows launcher built with WPF on .NET 8
-- install, repair, update, uninstall, and reinstall CHIM, Stobe, and Dialectic independently
+- install, repair, update, uninstall, and reinstall CHIM, Stobe, Dialectic, and Reign independently
 - Quickstart mod selection for fresh server-free distro installs
 - launcher-only self-update via `DwemerDistroUpdater.exe`
 - Launcher binary updates trigger a one-time DwemerDistro/shared-system sync on the next launch
@@ -84,7 +84,7 @@ Fresh installs give each local TTS service its own port. Existing Chatterbox or 
 | `8085` | Legacy/development Apache listener | Kept by some existing distro images for compatibility; the launcher does not use it as Dialectic's canonical URL. |
 | `8087` | Starfield | Reserved for the Starfield server. |
 | `8088` | Dialectic / Fallout New Vegas | Canonical Dialectic web and API server. |
-| `8089` | Reign | Reserved for the Reign server. |
+| `8089` | Reign / Bannerlord | Canonical Reign web and API server. |
 
 ### Internal Runtime Services
 

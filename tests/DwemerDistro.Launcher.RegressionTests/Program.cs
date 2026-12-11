@@ -958,14 +958,15 @@ try
         "Mirthwood: Echoes opens its webpage through its own runtime check, not the shared server webpage map, and has no Nexus page.");
     Assert(MainWindowViewModel.ResolveNexusPageUrl("CHIM") == "https://www.nexusmods.com/skyrimspecialedition/mods/126330?tab=files"
            && MainWindowViewModel.ResolveNexusPageUrl("STOBE") == "https://www.nexusmods.com/kenshi/mods/1891?tab=files"
-           && MainWindowViewModel.ResolveNexusPageUrl("DIALECTIC") == "https://www.nexusmods.com/newvegas/mods/99233?tab=files",
+           && MainWindowViewModel.ResolveNexusPageUrl("DIALECTIC") == "https://www.nexusmods.com/newvegas/mods/99233?tab=files"
+           && MainWindowViewModel.ResolveNexusPageUrl("REIGN") == "https://www.nexusmods.com/mountandblade2bannerlord/mods/15175?tab=files",
         "Each Nexus button must open that mod's own Nexus page.");
-    Assert(gameCatalog.Where(game => game.Key is not ("REIGN" or "LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key) is not null)
-           && MainWindowViewModel.ResolveNexusPageUrl("REIGN") is null,
+    Assert(gameCatalog.Where(game => game.Key is not ("LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key) is not null)
+           && MainWindowViewModel.ResolveNexusPageUrl("LORKHAN") is null,
         "Only mods with a configured Nexus page expose that external action.");
     Assert(MainWindowViewModel.ResolveNexusPageUrl("UNKNOWN") is null,
         "An unknown product must resolve to no Nexus page rather than another mod's page.");
-    Assert(gameCatalog.Where(game => game.Key is not ("REIGN" or "LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key)!
+    Assert(gameCatalog.Where(game => game.Key is not ("LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key)!
             .StartsWith("https://www.nexusmods.com/", StringComparison.Ordinal)),
         "A Nexus button must open an external page, never a local server URL.");
     Assert(MainWindowViewModel.IsServerWebPageResponseUsable(HttpStatusCode.OK)

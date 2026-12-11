@@ -33,4 +33,5 @@ public static class LauncherConstants
     public const string ChimNexusUrl = "https://www.nexusmods.com/skyrimspecialedition/mods/126330?tab=files";
     public const string StobeNexusUrl = "https://www.nexusmods.com/kenshi/mods/1891?tab=files";
     public const string DialecticNexusUrl = "https://www.nexusmods.com/newvegas/mods/99233?tab=files";
+    public const string ReignNexusUrl = "https://www.nexusmods.com/mountandblade2bannerlord/mods/15175?tab=files";
 }
