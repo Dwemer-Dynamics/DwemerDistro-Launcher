@@ -1164,6 +1164,38 @@ public sealed class MirthwoodEchoesService(ProcessRunner processRunner, WslServi
         return processRunner.RunHiddenAsync(powershell, BuildInstallerArguments(package, wsl.DistroName, gameDirectory), output, cancellationToken);
     }
 
+    /// <summary>
+    /// Root-owned app service descriptor: Core's start_env starts and stops the installed runtime from it at
+    /// distro start and shutdown. On a Core without that folder reader the file is unused. Written atomically
+    /// with the same bytes as Core's update.sh compatibility step, and only when the runtime helper exists.
+    /// </summary>
+    internal static readonly string AppServiceScript = $$"""
+        [ -f {{InstalledRoot}}/echoes-runtime.py ] || exit 0
+        umask 022
+        install -d -o root -g root -m 755 /etc/dwemerdistro/app-services.d || exit 1
+        tmp=$(mktemp /etc/dwemerdistro/app-services.d/.{{ModId}}.XXXXXX) || exit 1
+        printf '%s\n' '{"schema_version": 1, "id": "{{ModId}}", "name": "{{ProductName}}", "user": "root", "runner": "/usr/bin/python3", "runner_args": ["-I", "-B"], "script": "{{InstalledRoot}}/echoes-runtime.py", "probe_args": ["capabilities"], "start_args": ["web", "start"], "stop_args": ["web", "stop"]}' > "$tmp" \
+            && chmod 644 "$tmp" && mv -f "$tmp" /etc/dwemerdistro/app-services.d/{{ModId}}.json || { rm -f "$tmp"; exit 1; }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>Writes the app service descriptor as root after an install; true when it is in place or not needed.</summary>
+    public async Task<bool> WriteAppServiceDescriptorAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(LinuxPrerequisiteTimeout);
+        try
+        {
+            var result = await wsl.RunWslAsync(
+                    ["-d", wsl.DistroName, "-u", "root", "--exec", "/bin/sh", "-c", AppServiceScript], null, timeout.Token)
+                .ConfigureAwait(false);
+            return result.Succeeded;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     // --- Helpers ----------------------------------------------------------------------------
 
     private static string? ReadString(JsonElement element, string property) =>

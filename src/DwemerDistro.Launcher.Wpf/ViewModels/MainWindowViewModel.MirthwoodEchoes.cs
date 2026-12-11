@@ -772,6 +772,12 @@ public sealed partial class MainWindowViewModel
             }
 
             SetInstalledEchoesBranch(package.Channel);
+            // The distro starts the page with itself from this descriptor; a failure leaves Open ECHOES working.
+            if (!await _echoesService.WriteAppServiceDescriptorAsync(_shutdownCts.Token).ConfigureAwait(true))
+            {
+                AppendLog($"{EchoesTitle} may not start with the distro until the next Core update: its start entry was not written.{Environment.NewLine}", "yellow");
+            }
+
             reported = true;
             AppendLog($"{EchoesTitle} {packageLabel} is installed. Open ECHOES here or use the desktop shortcut.{Environment.NewLine}", "green");
             if (readiness.GameDirectory is null || package.ServerOnly)
