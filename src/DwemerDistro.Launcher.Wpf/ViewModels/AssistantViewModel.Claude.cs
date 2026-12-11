@@ -155,6 +155,7 @@ public sealed partial class AssistantViewModel
         RefreshHistoryItems();
         SetState(AssistantState.NotChecked, $"{option.DisplayName} chats are separate from other providers' chats. Press Connect to open your {option.DisplayName} chat.");
         if (IsClaude) _ = RefreshClaudeStatusAsync();
+        PushWebEngine();
         if (reconnect && !_isShutDown) await ConnectAsync();
     }
 

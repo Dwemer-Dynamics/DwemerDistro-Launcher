@@ -48,6 +48,8 @@ public sealed partial class AssistantViewModel
     private readonly Func<CancellationToken, Task<ApiKeysResult>>? _openRouterKeySource;
     private OpenRouterChat? _openRouterChat;
     private OpenRouterKeyOption? _selectedOpenRouterKey;
+    // The engine choice last sent to Core for web clients (PushWebEngine), as "engine|model|keyId".
+    private string? _webEngineChoice;
     private bool _openRouterKeysLoading;
     private bool _openRouterKeysRead;
     private int _openRouterKeyCheck;
@@ -132,6 +134,26 @@ public sealed partial class AssistantViewModel
     {
         _selectedOpenRouterKey = key;
         OnPropertyChanged(nameof(SelectedOpenRouterKey));
+        if (key is not null) PushWebEngine();
+    }
+
+    /// <summary>
+    /// Saves the provider, model and OpenRouter key chosen here as the engine Core runs for web clients (CHIM 4's
+    /// assistant), so they follow this launcher. Best effort and never awaited; an unchanged choice is not sent again.
+    /// </summary>
+    private void PushWebEngine()
+    {
+        var engine = IsClaude ? "claude" : IsOpenRouter ? "openrouter" : "codex";
+        var model = IsOpenRouter ? SelectedModel?.Id : null;
+        var keyId = IsOpenRouter ? SelectedOpenRouterKey?.KeyId : null;
+        var choice = $"{engine}|{model}|{keyId}";
+        if (_isShutDown || choice == _webEngineChoice) return;
+        _webEngineChoice = choice;
+        _ = _cli.SetWebEngineAsync(engine, model, keyId, _lifetime.Token).ContinueWith(task =>
+        {
+            if (task.IsCompletedSuccessfully && task.Result) return;
+            LauncherLogService.Operation("Assistant could not save the engine for web clients; this DwemerDistro Core may need an update.");
+        }, TaskScheduler.Default);
     }
 
     private void RaiseOpenRouter()
