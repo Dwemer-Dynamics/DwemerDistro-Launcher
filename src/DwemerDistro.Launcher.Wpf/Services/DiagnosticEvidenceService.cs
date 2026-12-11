@@ -285,14 +285,14 @@ inventory('/var/www/html')
         return fields.Count == 0 ? "[no recognized address override]" : string.Join("; ", fields.Select(field => $"{field.Key}={field.Value}"));
     }
 
-    // Offline Chevo export. Paths and arguments are fixed; filenames from the document are never opened or executed.
-    internal const string ChevoManagedPhp = "/opt/chevo-runtime/php-8.4.27/bin/php";
-    internal const string ChevoDiagnosticsScript = "/opt/chevo/bin/chevo-diagnostics.php";
-    internal const string ChevoExportArgument = "export";
-    internal const int ChevoExportMaxBytes = 1024 * 1024;
-    internal const int ChevoExportTimeoutSeconds = 15;
+    // Offline CHIM 4 export. Paths and arguments are fixed; filenames from the document are never opened or executed.
+    internal const string ChimManagedPhp = "/opt/chim-runtime/php-8.4.27/bin/php";
+    internal const string ChimDiagnosticsScript = "/opt/chim/bin/chim-diagnostics.php";
+    internal const string ChimExportArgument = "export";
+    internal const int ChimExportMaxBytes = 1024 * 1024;
+    internal const int ChimExportTimeoutSeconds = 15;
 
-    internal static readonly string[] ChevoExportFileNames =
+    internal static readonly string[] ChimExportFileNames =
     [
         "chim.log",
         "service.log",
@@ -306,67 +306,67 @@ inventory('/var/www/html')
         "apache-access.log"
     ];
 
-    internal static string ChevoExportShell()
+    internal static string ChimExportShell()
     {
-        var limit = (ChevoExportMaxBytes + 1).ToString(CultureInfo.InvariantCulture);
+        var limit = (ChimExportMaxBytes + 1).ToString(CultureInfo.InvariantCulture);
         return "set -o pipefail\n" +
-            "php_bin=" + ChevoManagedPhp + "\n" +
+            "php_bin=" + ChimManagedPhp + "\n" +
             "if [ ! -x \"$php_bin\" ]; then if [ -x /usr/bin/php ]; then php_bin=/usr/bin/php; " +
-            "else echo CHEVO_DIAG_STATUS=missing-php; exit 127; fi; fi\n" +
-            "script=/srv/chevo/current/bin/chevo-diagnostics.php\n" +
-            "if [ ! -e \"$script\" ]; then script=" + ChevoDiagnosticsScript + "; fi\n" +
-            "if [ ! -e \"$script\" ]; then echo CHEVO_DIAG_STATUS=missing-script; exit 44; fi\n" +
-            "if [ -L \"$script\" ] || [ ! -f \"$script\" ]; then echo CHEVO_DIAG_STATUS=refused-script; exit 45; fi\n" +
-            "if [ \"$php_bin\" = " + ChevoManagedPhp + " ]; then echo CHEVO_DIAG_STATUS=php:managed; else echo CHEVO_DIAG_STATUS=php:php; fi\n" +
-            "timeout --signal=TERM --kill-after=1 " + ChevoExportTimeoutSeconds.ToString(CultureInfo.InvariantCulture) +
-            " /usr/sbin/runuser -u www-data -- \"$php_bin\" \"$script\" " + ChevoExportArgument +
+            "else echo CHIM_DIAG_STATUS=missing-php; exit 127; fi; fi\n" +
+            "script=/srv/chim/current/bin/chim-diagnostics.php\n" +
+            "if [ ! -e \"$script\" ]; then script=" + ChimDiagnosticsScript + "; fi\n" +
+            "if [ ! -e \"$script\" ]; then echo CHIM_DIAG_STATUS=missing-script; exit 44; fi\n" +
+            "if [ -L \"$script\" ] || [ ! -f \"$script\" ]; then echo CHIM_DIAG_STATUS=refused-script; exit 45; fi\n" +
+            "if [ \"$php_bin\" = " + ChimManagedPhp + " ]; then echo CHIM_DIAG_STATUS=php:managed; else echo CHIM_DIAG_STATUS=php:php; fi\n" +
+            "timeout --signal=TERM --kill-after=1 " + ChimExportTimeoutSeconds.ToString(CultureInfo.InvariantCulture) +
+            " /usr/sbin/runuser -u www-data -- \"$php_bin\" \"$script\" " + ChimExportArgument +
             " 2>/dev/null | head -c " + limit + "\n";
     }
 
-    internal static void AppendChevoExport(List<string> lines, CollectionSummary summary, string standardOutput, bool commandSucceeded, int maxLines)
+    internal static void AppendChimExport(List<string> lines, CollectionSummary summary, string standardOutput, bool commandSucceeded, int maxLines)
     {
         var newline = standardOutput.IndexOf('\n');
         var status = (newline >= 0 ? standardOutput[..newline] : standardOutput).Trim();
         var body = newline >= 0 ? standardOutput[(newline + 1)..] : "";
-        if (status == "CHEVO_DIAG_STATUS=missing-script")
+        if (status == "CHIM_DIAG_STATUS=missing-script")
         {
-            lines.Add("[not installed] Chevo diagnostics exporter is not present in the managed or standalone chevo install.");
-            summary.MissingLogs.Add("Chevo diagnostics");
+            lines.Add("[not installed] CHIM 4 diagnostics exporter is not present in the managed or standalone CHIM 4 install.");
+            summary.MissingLogs.Add("CHIM 4 diagnostics");
             return;
         }
-        if (status == "CHEVO_DIAG_STATUS=missing-php")
+        if (status == "CHIM_DIAG_STATUS=missing-php")
         {
             lines.Add("[unavailable] Managed PHP and php are not available.");
-            summary.Problems.Add("Chevo diagnostics: PHP runtime unavailable");
+            summary.Problems.Add("CHIM 4 diagnostics: PHP runtime unavailable");
             return;
         }
-        if (status == "CHEVO_DIAG_STATUS=refused-script")
+        if (status == "CHIM_DIAG_STATUS=refused-script")
         {
-            lines.Add("[unavailable] Chevo diagnostics exporter is not a regular file at the fixed path.");
-            summary.Problems.Add("Chevo diagnostics: exporter path refused");
+            lines.Add("[unavailable] CHIM 4 diagnostics exporter is not a regular file at the fixed path.");
+            summary.Problems.Add("CHIM 4 diagnostics: exporter path refused");
             return;
         }
-        if (status is not ("CHEVO_DIAG_STATUS=php:managed" or "CHEVO_DIAG_STATUS=php:php"))
+        if (status is not ("CHIM_DIAG_STATUS=php:managed" or "CHIM_DIAG_STATUS=php:php"))
         {
-            lines.Add("[unavailable] Chevo diagnostics export did not start with the launcher status line.");
-            summary.Problems.Add("Chevo diagnostics: unexpected export output");
+            lines.Add("[unavailable] CHIM 4 diagnostics export did not start with the launcher status line.");
+            summary.Problems.Add("CHIM 4 diagnostics: unexpected export output");
             return;
         }
 
-        lines.Add(status == "CHEVO_DIAG_STATUS=php:managed"
-            ? "PHP: " + ChevoManagedPhp
+        lines.Add(status == "CHIM_DIAG_STATUS=php:managed"
+            ? "PHP: " + ChimManagedPhp
             : "PHP: php");
-        if (Encoding.UTF8.GetByteCount(body) > ChevoExportMaxBytes)
+        if (Encoding.UTF8.GetByteCount(body) > ChimExportMaxBytes)
         {
-            lines.Add("[truncated] Chevo diagnostics export exceeded 1 MiB and was not parsed.");
-            summary.Truncated.Add("Chevo diagnostics");
-            summary.Problems.Add("Chevo diagnostics: export exceeded size limit");
+            lines.Add("[truncated] CHIM 4 diagnostics export exceeded 1 MiB and was not parsed.");
+            summary.Truncated.Add("CHIM 4 diagnostics");
+            summary.Problems.Add("CHIM 4 diagnostics: export exceeded size limit");
             return;
         }
         if (!commandSucceeded)
         {
-            lines.Add("[unavailable] Chevo diagnostics export command failed.");
-            summary.Problems.Add("Chevo diagnostics: export command failed");
+            lines.Add("[unavailable] CHIM 4 diagnostics export command failed.");
+            summary.Problems.Add("CHIM 4 diagnostics: export command failed");
             return;
         }
 
@@ -382,8 +382,8 @@ inventory('/var/www/html')
         }
         catch (JsonException)
         {
-            lines.Add("[invalid] Chevo diagnostics export was not a JSON document.");
-            summary.Problems.Add("Chevo diagnostics: export JSON invalid");
+            lines.Add("[invalid] CHIM 4 diagnostics export was not a JSON document.");
+            summary.Problems.Add("CHIM 4 diagnostics: export JSON invalid");
             return;
         }
 
@@ -394,56 +394,56 @@ inventory('/var/www/html')
                 !root.TryGetProperty("manifest", out var manifest) || manifest.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Object)
             {
-                lines.Add("[invalid] Chevo diagnostics export is missing manifest or files.");
-                summary.Problems.Add("Chevo diagnostics: export shape invalid");
+                lines.Add("[invalid] CHIM 4 diagnostics export is missing manifest or files.");
+                summary.Problems.Add("CHIM 4 diagnostics: export shape invalid");
                 return;
             }
 
-            if (ReadChevoSchemaVersion(manifest) != "1")
+            if (ReadChimSchemaVersion(manifest) != "1")
             {
-                lines.Add("[invalid] Unsupported Chevo diagnostics manifest.");
-                summary.Problems.Add("Chevo diagnostics: unsupported schema");
+                lines.Add("[invalid] Unsupported CHIM 4 diagnostics manifest.");
+                summary.Problems.Add("CHIM 4 diagnostics: unsupported schema");
                 return;
             }
             lines.Add("schema_version: 1");
-            lines.Add("build: " + ReadChevoToken(manifest, "build"));
-            lines.Add("from_utc: " + ReadChevoTimestamp(manifest, "from_utc"));
-            lines.Add("to_utc: " + ReadChevoTimestamp(manifest, "to_utc"));
-            AppendChevoSources(lines, summary, manifest);
+            lines.Add("build: " + ReadChimToken(manifest, "build"));
+            lines.Add("from_utc: " + ReadChimTimestamp(manifest, "from_utc"));
+            lines.Add("to_utc: " + ReadChimTimestamp(manifest, "to_utc"));
+            AppendChimSources(lines, summary, manifest);
 
             var included = 0;
-            foreach (var name in ChevoExportFileNames)
+            foreach (var name in ChimExportFileNames)
             {
                 if (!files.TryGetProperty(name, out var payload)) continue;
-                lines.Add($"--- Start of Chevo {name} ---");
+                lines.Add($"--- Start of CHIM 4 {name} ---");
                 if (payload.ValueKind != JsonValueKind.String)
                 {
-                    lines.Add("[unavailable] Chevo export entry was not text.");
-                    summary.Problems.Add("Chevo " + name + ": export entry was not text");
+                    lines.Add("[unavailable] CHIM 4 export entry was not text.");
+                    summary.Problems.Add("CHIM 4 " + name + ": export entry was not text");
                 }
                 else
                 {
                     included++;
-                    AppendChevoFileText(lines, summary, name, payload.GetString() ?? "", maxLines);
+                    AppendChimFileText(lines, summary, name, payload.GetString() ?? "", maxLines);
                 }
-                lines.Add($"--- End of Chevo {name} ---");
+                lines.Add($"--- End of CHIM 4 {name} ---");
             }
             if (included == 0)
             {
-                lines.Add("[not included] Chevo export contained none of the allowlisted diagnostic files.");
-                summary.MissingLogs.Add("Chevo diagnostic files");
+                lines.Add("[not included] CHIM 4 export contained none of the allowlisted diagnostic files.");
+                summary.MissingLogs.Add("CHIM 4 diagnostic files");
             }
         }
     }
 
-    private static string ReadChevoSchemaVersion(JsonElement manifest)
+    private static string ReadChimSchemaVersion(JsonElement manifest)
     {
         if (!manifest.TryGetProperty("schema_version", out var value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var schema) || schema != 1)
             return "[invalid or missing]";
         return schema.ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string ReadChevoToken(JsonElement manifest, string name)
+    private static string ReadChimToken(JsonElement manifest, string name)
     {
         if (!manifest.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
             return "[invalid or missing]";
@@ -452,7 +452,7 @@ inventory('/var/www/html')
             ? text : "[invalid or missing]";
     }
 
-    private static string ReadChevoTimestamp(JsonElement manifest, string name)
+    private static string ReadChimTimestamp(JsonElement manifest, string name)
     {
         if (!manifest.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
             return "[invalid or missing]";
@@ -461,14 +461,14 @@ inventory('/var/www/html')
             ? text : "[invalid or missing]";
     }
 
-    private static void AppendChevoSources(List<string> lines, CollectionSummary summary, JsonElement manifest)
+    private static void AppendChimSources(List<string> lines, CollectionSummary summary, JsonElement manifest)
     {
         if (!manifest.TryGetProperty("sources", out var sources) || sources.ValueKind != JsonValueKind.Object)
         {
             lines.Add("sources: [invalid or missing]");
             return;
         }
-        foreach (var name in ChevoExportFileNames)
+        foreach (var name in ChimExportFileNames)
         {
             if (!sources.TryGetProperty(name, out var source) || source.ValueKind != JsonValueKind.Object) continue;
             var count = source.TryGetProperty("count", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var entries) && entries is >= 0 and <= 200
@@ -476,12 +476,12 @@ inventory('/var/www/html')
             var unavailable = source.TryGetProperty("unavailable", out var reason) && reason.ValueKind == JsonValueKind.String;
             var truncated = source.TryGetProperty("truncated", out var flag) && flag.ValueKind == JsonValueKind.True;
             lines.Add($"{name}: {count} entries" + (unavailable ? " [unavailable]" : "") + (truncated ? " [truncated]" : ""));
-            if (unavailable) summary.MissingLogs.Add("Chevo " + name);
-            if (truncated) summary.Truncated.Add("Chevo " + name);
+            if (unavailable) summary.MissingLogs.Add("CHIM 4 " + name);
+            if (truncated) summary.Truncated.Add("CHIM 4 " + name);
         }
     }
 
-    private static void AppendChevoFileText(List<string> lines, CollectionSummary summary, string name, string text, int maxLines)
+    private static void AppendChimFileText(List<string> lines, CollectionSummary summary, string name, string text, int maxLines)
     {
         var chars = text.ToCharArray();
         for (var i = 0; i < chars.Length; i++)
@@ -493,7 +493,7 @@ inventory('/var/www/html')
         var rows = plain.Length == 0 ? Array.Empty<string>() : plain.Split('\n');
         if (rows.Length > maxLines)
         {
-            summary.Truncated.Add("Chevo " + name);
+            summary.Truncated.Add("CHIM 4 " + name);
             lines.Add($"[truncated] Showing up to the last {maxLines.ToString(CultureInfo.InvariantCulture)} lines.");
         }
         lines.Add(rows.Length == 0 ? "[empty]" : Sanitize(string.Join(Environment.NewLine, rows.TakeLast(Math.Max(maxLines, 0)))));
