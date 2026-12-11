@@ -1,0 +1,336 @@
+<UserControl x:Class="DwemerDistro.Launcher.Wpf.Views.PloofyView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:services="clr-namespace:DwemerDistro.Launcher.Wpf.Services"
+        xmlns:views="clr-namespace:DwemerDistro.Launcher.Wpf.Views"
+        Background="#171717" Foreground="#F0F3F5"
+        Loaded="View_Loaded" Unloaded="View_Unloaded"
+        MouseMove="View_MouseMove" MouseLeave="View_MouseLeave">
+    <!-- A one-screen copy of the ploofy.ai look: its charcoal and cyan palette, display font,
+         constellation backdrop and cursor-tracking card rims. Links open the browser only. -->
+    <UserControl.Resources>
+        <FontFamily x:Key="Ploofy.Display">pack://application:,,,/DwemerDistro;component/Assets/Fonts/#Ploofy Display</FontFamily>
+        <SolidColorBrush x:Key="Ploofy.Cyan" Color="#00E5FF" />
+        <SolidColorBrush x:Key="Ploofy.Muted" Color="#D3DCE2" />
+        <SolidColorBrush x:Key="Ploofy.Dim" Color="#8F9BA3" />
+        <SolidColorBrush x:Key="Ploofy.Panel" Color="#202020" />
+        <SolidColorBrush x:Key="Ploofy.Border" Color="#30363B" />
+        <SolidColorBrush x:Key="Ploofy.Line" Color="#3800E5FF" />
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Ploofy.Body" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Ploofy.Muted}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Ploofy.H3" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+        </Style>
+        <Style x:Key="Ploofy.Eyebrow" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Ploofy.Cyan}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="8,12,0,2" />
+        </Style>
+        <!-- .btn: solid cyan with a glow that lifts on hover; .btn.ghost: outline that turns cyan. -->
+        <Style x:Key="Ploofy.Button" TargetType="Button">
+            <Setter Property="Background" Value="#00E5FF" />
+            <Setter Property="BorderBrush" Value="#00E5FF" />
+            <Setter Property="Foreground" Value="#001417" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="20,11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="RenderTransform"><Setter.Value><TranslateTransform /></Setter.Value></Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Body" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="10">
+                                <Border.Effect><DropShadowEffect Color="#00E5FF" ShadowDepth="0" BlurRadius="24" Opacity="0.25" /></Border.Effect>
+                            </Border>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border x:Name="FocusRing" Margin="-4" CornerRadius="13" BorderBrush="#00E5FF" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Body" Property="Background" Value="#00B8D4" />
+                                <Setter TargetName="Body" Property="BorderBrush" Value="#00B8D4" />
+                                <Setter TargetName="Body" Property="Effect"><Setter.Value><DropShadowEffect Color="#00E5FF" ShadowDepth="0" BlurRadius="32" Opacity="0.35" /></Setter.Value></Setter>
+                                <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-1" /></Setter.Value></Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Ploofy.GhostButton" TargetType="Button" BasedOn="{StaticResource Ploofy.Button}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#3A3A3A" />
+            <Setter Property="Foreground" Value="#F0F3F5" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Body" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="10" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border x:Name="FocusRing" Margin="-4" CornerRadius="13" BorderBrush="#00E5FF" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Body" Property="Background" Value="#0F00E5FF" />
+                                <Setter TargetName="Body" Property="BorderBrush" Value="#00E5FF" />
+                                <Setter Property="Foreground" Value="#00E5FF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- .feature / .model cards. Tag="fx" opts a card into the cursor-tracking rim. -->
+        <Style x:Key="Ploofy.Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Ploofy.Panel}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Ploofy.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="Tag" Value="fx" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#5000E5FF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Ploofy.Model" TargetType="Border" BasedOn="{StaticResource Ploofy.Card}">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="RenderTransform"><Setter.Value><TranslateTransform /></Setter.Value></Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#8000E5FF" />
+                    <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="-3" /></Setter.Value></Setter>
+                    <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#00E5FF" ShadowDepth="0" BlurRadius="34" Opacity="0.2" /></Setter.Value></Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- .model-art: the mascot floats on a cyan bloom. -->
+        <Style x:Key="Ploofy.ModelArt" TargetType="Border">
+            <Setter Property="Width" Value="104" />
+            <Setter Property="Height" Value="104" />
+            <Setter Property="CornerRadius" Value="14,0,0,14" />
+            <Setter Property="Background">
+                <Setter.Value>
+                    <RadialGradientBrush Center="0.5,0.55" GradientOrigin="0.5,0.55" RadiusX="0.6" RadiusY="0.6">
+                        <GradientStop Color="#5500E5FF" Offset="0" />
+                        <GradientStop Color="#1A0B3A44" Offset="0.55" />
+                        <GradientStop Color="#111111" Offset="1" />
+                    </RadialGradientBrush>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Ploofy.ModelImage" TargetType="Image">
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.55" />
+            <Setter Property="RenderTransform"><Setter.Value><ScaleTransform /></Setter.Value></Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border, AncestorLevel=2}}" Value="True">
+                    <Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1.08" ScaleY="1.08" /></Setter.Value></Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Ploofy.Glyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{StaticResource Ploofy.Cyan}" />
+            <Setter Property="Margin" Value="0,1,10,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <LinearGradientBrush x:Key="Ploofy.HighlightFill" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#1C00E5FF" Offset="0" />
+            <GradientStop Color="#202020" Offset="0.7" />
+        </LinearGradientBrush>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- Fixed constellation behind the page, as the site's #fx canvas. -->
+        <views:PloofyConstellation x:Name="Constellation" Opacity="0.4" IsHitTestVisible="False" />
+
+        <!-- One screen at the default window size; scrolls only when the window is made smaller. -->
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False">
+            <AdornerDecorator>
+            <StackPanel x:Name="Page" MaxWidth="1060" Margin="18,14,18,14">
+
+                <!-- Hero -->
+                <Border CornerRadius="16" BorderThickness="1" BorderBrush="#4000E5FF" Padding="20,18" Margin="6,0,6,0" Tag="fx">
+                    <Border.Background>
+                        <RadialGradientBrush Center="0.3,0" GradientOrigin="0.3,0" RadiusX="0.75" RadiusY="1.3">
+                            <GradientStop Color="#3300E5FF" Offset="0" />
+                            <GradientStop Color="#0F00B8D4" Offset="0.55" />
+                            <GradientStop Color="#141414" Offset="1" />
+                        </RadialGradientBrush>
+                    </Border.Background>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Image Source="/Assets/ploofy-hero.png" Width="270" Stretch="Uniform" VerticalAlignment="Center" Margin="-10,-10,14,-10"
+                               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Ploofy.ai" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <Border HorizontalAlignment="Left" CornerRadius="6" BorderThickness="1" BorderBrush="#6600E5FF"
+                                    Background="#1F00E5FF" Padding="9,3" Margin="0,0,0,10" TextOptions.TextFormattingMode="Display">
+                                <TextBlock FontSize="12" TextWrapping="NoWrap">
+                                    <Run Text="FREE ALPHA" Foreground="#00E5FF" FontWeight="Bold" /><Run Text="   Limited spots" Foreground="#D3DCE2" FontWeight="SemiBold" />
+                                </TextBlock>
+                            </Border>
+                            <TextBlock FontFamily="{StaticResource Ploofy.Display}" FontSize="30" LineHeight="36">
+                                <Run Text="Give your characters" /><LineBreak />
+                                <Run Text="their next line." Foreground="#00E5FF" />
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource Ploofy.Body}" FontSize="14" Margin="0,8,0,0" MaxWidth="470" HorizontalAlignment="Left"
+                                       Text="Ploofy is an AI provider that provides fine-tuned roleplay models." />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="170" Margin="16,0,0,0">
+                            <Button Style="{StaticResource Ploofy.Button}" Click="Link_Click" Tag="https://ploofy.ai/portal?join=1" Margin="0,0,0,10"
+                                    Padding="24,12" FontSize="17" FontWeight="Black" Foreground="#000A0D" TextOptions.TextFormattingMode="Display"
+                                    Content="Try Alpha!" ToolTip="Join the Ploofy free alpha in your web browser." />
+                            <Button Style="{StaticResource Ploofy.Button}" Background="#5865F2" BorderBrush="#5865F2" Foreground="White"
+                                    Padding="14,8" FontSize="13.5" Click="Link_Click" Tag="https://discord.gg/wndXpYJN7V"
+                                    ToolTip="Join the Ploofy Discord in your web browser.">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="18" Height="14" Fill="White" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Rectangle.OpacityMask><ImageBrush ImageSource="{StaticResource GameCenter.UtilityDiscord}" Stretch="Uniform" /></Rectangle.OpacityMask>
+                                    </Rectangle>
+                                    <TextBlock Text="Join the Discord" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- The lineup -->
+                <TextBlock Style="{StaticResource Ploofy.Eyebrow}" Text="THE LINEUP" />
+                <UniformGrid Columns="4">
+                    <Border Style="{StaticResource Ploofy.Model}">
+                        <DockPanel>
+                            <Border Style="{StaticResource Ploofy.ModelArt}"><Image Source="/Assets/ploofy-sage.png" Style="{StaticResource Ploofy.ModelImage}" /></Border>
+                            <StackPanel Margin="12,8" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource Ploofy.Display}" FontSize="18" Text="Sage" Margin="0,0,0,3" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Serious characters and dramatic choices." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Model}">
+                        <DockPanel>
+                            <Border Style="{StaticResource Ploofy.ModelArt}"><Image Source="/Assets/ploofy-novelist.png" Style="{StaticResource Ploofy.ModelImage}" /></Border>
+                            <StackPanel Margin="12,8" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource Ploofy.Display}" FontSize="18" Text="Novelist" Margin="0,0,0,3" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Rich descriptions and unfolding plots." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Model}">
+                        <DockPanel>
+                            <Border Style="{StaticResource Ploofy.ModelArt}"><Image Source="/Assets/ploofy-bard.png" Style="{StaticResource Ploofy.ModelImage}" /></Border>
+                            <StackPanel Margin="12,8" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource Ploofy.Display}" FontSize="18" Text="Bard" Margin="0,0,0,3" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Expressive voices and colourful personalities." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Model}">
+                        <DockPanel>
+                            <Border Style="{StaticResource Ploofy.ModelArt}"><Image Source="/Assets/ploofy-swift.png" Style="{StaticResource Ploofy.ModelImage}" /></Border>
+                            <StackPanel Margin="12,8" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource Ploofy.Display}" FontSize="18" Text="Swift" Margin="0,0,0,3" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Quick exchanges that keep scenes moving." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Why Ploofy -->
+                <TextBlock Style="{StaticResource Ploofy.Eyebrow}" Text="WHY PLOOFY" />
+                <UniformGrid Columns="3">
+                    <Border Style="{StaticResource Ploofy.Card}" BorderBrush="{StaticResource Ploofy.Line}" Background="{StaticResource Ploofy.HighlightFill}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE968;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Fully self-hosted" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Everything runs on private hardware Ploofy controls." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Card}" BorderBrush="{StaticResource Ploofy.Line}" Background="{StaticResource Ploofy.HighlightFill}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE72E;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Privacy focused" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Chats are not stored in normal use. Data is never sold." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Card}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE945;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Instant streaming" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Fast first token, smooth streaming. No waiting wall." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Card}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE7FC;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Works with DwemerDistro mods" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Use it across the platform, or in any OpenAI-compatible client." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Card}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE734;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Tuned for roleplay" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Models hand-picked and tested for character dialogue." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ploofy.Card}">
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Ploofy.Glyph}" Text="&#xE8C8;" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Ploofy.H3}" Text="Not a middle man" />
+                                <TextBlock Style="{StaticResource Ploofy.Body}" Text="Runs its own models. Not a reseller of another AI provider." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </UniformGrid>
+
+            </StackPanel>
+            </AdornerDecorator>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

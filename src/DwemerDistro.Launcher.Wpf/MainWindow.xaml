@@ -335,6 +335,15 @@
                             <AccessText Text="Lo_gs" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="PloofyNavButton" GroupName="Destination"
+                                 Style="{StaticResource HeaderNavButton}" Tag="6" Checked="DestinationNav_Checked"
+                                 AutomationProperties.Name="Ploofy">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="Assets/ploofy-icon.png" Style="{StaticResource GameCenter.HeaderIcon}"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                            <AccessText Text="_Ploofy" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
                 <!-- Component status belt: the header's spare width between the destinations and the server
                      controls, on every tab. It only takes what is left over (the star column), so the tabs and
@@ -873,15 +882,6 @@
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="3" Margin="5,12,5,4">
-                    <TextBlock Text="Free Alpha!" HorizontalAlignment="Center" Margin="0,0,0,4"
-                               FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource GameCenter.Text}" />
-                    <Button Command="{Binding OpenPloofyCommand}" Style="{StaticResource GameCenter.PloofyLinkButton}"
-                            AutomationProperties.Name="Ploofy.ai"
-                            AutomationProperties.HelpText="Open ploofy.ai in your web browser."
-                            ToolTip="Open ploofy.ai in your web browser." Margin="0,0,0,12">
-                        <Image Source="Assets/ploofy-logo.png" Height="40" Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                    </Button>
                     <Button Command="{Binding UpdateLauncherCommand}" Style="{StaticResource GameCenter.LauncherUpdateButton}"
                             AutomationProperties.Name="{Binding LauncherUpdateButtonText}"
                             AutomationProperties.HelpText="{Binding LauncherUpdateStatusText}" Margin="0,0,0,10">
@@ -3229,6 +3229,9 @@
             </TabItem>
             <TabItem Header="API Keys">
                 <ContentControl x:Name="ApiKeysHost" KeyboardNavigation.TabNavigation="Continue" />
+            </TabItem>
+            <TabItem Header="Ploofy">
+                <views:PloofyView x:Name="PloofyLandmark" />
             </TabItem>
         </TabControl>
 

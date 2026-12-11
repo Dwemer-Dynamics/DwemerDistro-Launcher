@@ -76,3 +76,12 @@ Each face is referenced from exactly one place: the `GameCenter.Font.Chim`,
 in this folder, delete the old pair, and repoint that one resource — the fragment after
 `#` must be the font's family name as reported by
 `System.Windows.Media.GlyphTypeface.Win32FamilyNames`, not the file name.
+
+## Ploofy Display — Ploofy tab
+
+- File: `PloofyDisplay-Regular.ttf`
+- WPF family name: `Ploofy Display`
+- Source: ploofy.ai (`fonts/PloofyDisplay-Regular.woff2?v=1.001`), converted from WOFF2 to TTF
+  without other changes so WPF can load it.
+- Copyright 2026 Ploofy AI. Not OFL: bundled with Ploofy AI's permission and used only on the
+  launcher's Ploofy page.
