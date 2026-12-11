@@ -1679,8 +1679,12 @@
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <!-- External mod page and local game logs never probe or start WSL, so they stay usable while the server is stopped or busy. -->
-                                            <HeaderedContentControl Header="Logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                            <HeaderedContentControl Header="Files &amp; logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
+                                                    <Button Content="Download Mod" Command="{Binding OpenReignNexusCommand}" Tag="&#xE896;" Style="{StaticResource GameCenter.ModAction.ExternalRow}"
+                                                            AutomationProperties.Name="Download REIGN from Nexus Mods"
+                                                            AutomationProperties.HelpText="Open the Files tab of this mod's Nexus Mods page in your browser to download it. The local server is not started or contacted." />
+                                                    <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
                                                     <Button Content="REIGN Logs" Command="{Binding OpenReignLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open REIGN Logs"
                                                             AutomationProperties.HelpText="Select the local Bannerlord reign.log in File Explorer, or open its folder if the log has not been created yet." />

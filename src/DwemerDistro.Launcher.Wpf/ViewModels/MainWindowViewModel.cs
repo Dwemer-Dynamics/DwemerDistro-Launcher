@@ -296,6 +296,7 @@ echo "CHIM-MCP installed and enabled."
         OpenChimNexusCommand = new RelayCommand(() => OpenModNexusPage("CHIM"));
         OpenStobeNexusCommand = new RelayCommand(() => OpenModNexusPage("STOBE"));
         OpenDialecticNexusCommand = new RelayCommand(() => OpenModNexusPage("DIALECTIC"));
+        OpenReignNexusCommand = new RelayCommand(() => OpenModNexusPage("REIGN"));
         // Local game plugin logs live on the Windows side. Like the Nexus links these never probe
         // or start WSL, so they stay usable in every install state and during server operations.
         OpenChimSkyrimLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("CHIM"));
@@ -863,6 +864,7 @@ echo "CHIM-MCP installed and enabled."
     public RelayCommand OpenChimNexusCommand { get; }
     public RelayCommand OpenStobeNexusCommand { get; }
     public RelayCommand OpenDialecticNexusCommand { get; }
+    public RelayCommand OpenReignNexusCommand { get; }
     public RelayCommand OpenChimSkyrimLogsCommand { get; }
     public RelayCommand OpenChimSkyrimVrLogsCommand { get; }
     public RelayCommand OpenDialecticLogsCommand { get; }
@@ -1622,6 +1624,7 @@ echo "CHIM-MCP installed and enabled."
             "CHIM" => LauncherConstants.ChimNexusUrl,
             "STOBE" => LauncherConstants.StobeNexusUrl,
             "DIALECTIC" => LauncherConstants.DialecticNexusUrl,
+            "REIGN" => LauncherConstants.ReignNexusUrl,
             _ => null
         };
     }
