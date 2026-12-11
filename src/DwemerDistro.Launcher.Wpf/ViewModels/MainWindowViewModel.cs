@@ -36,6 +36,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private static readonly TimeSpan ServerWebPageProbeTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ServerWebPageStartupTimeout = TimeSpan.FromSeconds(150);
     private static readonly TimeSpan ServerWebPageStartupPollInterval = TimeSpan.FromSeconds(3);
+    // start_env's shutdown stops the model host, every product service (one may drain for two minutes),
+    // then the web and database servers before it prints its final line.
+    private static readonly TimeSpan ServerStopTimeout = TimeSpan.FromSeconds(180);
+    private static readonly TimeSpan ServerStopPollInterval = TimeSpan.FromSeconds(3);
+    private const string ServerStoppedLine = "DwemerDistro has stopped running";
+    // Matches start_env's own bash process, never the pgrep looking for it.
+    private const string StartEnvProcessPattern = "^/bin/bash /etc/start_env";
     // How long a critical operation waits for an already-running passive status check to finish
     // before it gives up rather than risk running DiskPart against a distro something reopened.
     private static readonly TimeSpan PassiveStatusDrainTimeout = TimeSpan.FromSeconds(30);
@@ -172,6 +179,7 @@ echo "CHIM-MCP installed and enabled."
     private TcpProxyService? _lorkhanProxyService;
     private DiscoveryService? _discoveryService;
     private Process? _serverProcess;
+    private TaskCompletionSource? _serverStoppedLine;
     private string? _wslIp;
     private CancellationTokenSource? _connectionDetailsCts;
     private readonly CancellationTokenSource _shutdownCts = new();
@@ -1027,6 +1035,7 @@ echo "CHIM-MCP installed and enabled."
         QueueBackgroundTask("Stobe version check", cancellationToken => CheckStobeServerUpdatesAsync(cancellationToken), StartupVersionCheckTimeout, accessesDistro: true, startupData: true);
         QueueBackgroundTask("Dialectic version check", cancellationToken => CheckDialecticServerUpdatesAsync(cancellationToken), StartupVersionCheckTimeout, accessesDistro: true, startupData: true);
         QueueSystemUpdateCheck(startupData: true);
+        QueueBackgroundTask("Running server check", cancellationToken => TryAdoptRunningServerAsync(cancellationToken), StartupVersionCheckTimeout, accessesDistro: true);
         QueueServerStatusRefresh();
         LauncherLogService.Startup("MainWindowViewModel initialization completed.");
     }
@@ -1051,7 +1060,18 @@ echo "CHIM-MCP installed and enabled."
         await (_tcpProxyService?.StopAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         await (_lorkhanProxyService?.StopAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         await (_discoveryService?.StopAsync() ?? Task.CompletedTask).ConfigureAwait(false);
-        _processRunner.TryKill(_serverProcess);
+        // Closing stops the proxies the games connect through, so a running server is shut down
+        // cleanly instead of being cut off mid-way through its own shutdown.
+        if (_serverProcess is { HasExited: false })
+        {
+            AppendLog("Stopping DwemerDistro before closing. This can take up to 3 minutes..." + Environment.NewLine);
+        }
+
+        await TryStopTrackedServerProcessAsync(
+                ServerStopTimeout,
+                killOnTimeout: true,
+                timeoutMessage: "DwemerDistro server process did not stop within 3 minutes.")
+            .ConfigureAwait(false);
         LauncherLogService.Startup("Launcher shutdown completed.");
     }
 
@@ -1536,19 +1556,26 @@ echo "CHIM-MCP installed and enabled."
             return;
         }
 
+        if (await TryAdoptRunningServerAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         _wslIp = null;
         ResetStartupPocketTtsState();
         IsServerStarting = true;
         StartButtonText = "Server is Starting";
         StartStartAnimation();
         var readyAnnounced = 0;
+        var stoppedLine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _serverStoppedLine = stoppedLine;
 
         try
         {
             AppendLog("Starting DwemerDistro..." + Environment.NewLine);
             _serverProcess = _processRunner.StartHiddenProcess(
                 "wsl.exe",
-                new[] { "-d", _wsl.DistroName, "--", "/etc/start_env" },
+                new[] { "-d", _wsl.DistroName, "-u", "root", "--", "/etc/start_env" },
                 line =>
                 {
                     if (TryCaptureStartupPocketTtsLine(line))
@@ -1557,6 +1584,11 @@ echo "CHIM-MCP installed and enabled."
                     }
 
                     AppendLog(line);
+                    if (line.Contains(ServerStoppedLine, StringComparison.Ordinal))
+                    {
+                        stoppedLine.TrySetResult();
+                    }
+
                     if (line.Contains("AIAgent.ini Network Settings:", StringComparison.OrdinalIgnoreCase)
                         && Interlocked.Exchange(ref readyAnnounced, 1) == 0)
                     {
@@ -1988,17 +2020,18 @@ echo "CHIM-MCP installed and enabled."
 
         try
         {
+            AppendLog("Stopping DwemerDistro. Services can take up to 3 minutes to stop; Force Stop ends it at once." + Environment.NewLine);
             if (_serverProcess is { HasExited: false })
             {
                 await TryStopTrackedServerProcessAsync(
-                        TimeSpan.FromSeconds(5),
+                        ServerStopTimeout,
                         killOnTimeout: true,
-                        timeoutMessage: "DwemerDistro server process did not exit within 5 seconds.")
+                        timeoutMessage: "DwemerDistro server process did not stop within 3 minutes.")
                     .ConfigureAwait(false);
             }
             else
             {
-                AppendLog("DwemerDistro was not running." + Environment.NewLine);
+                await StopUntrackedServerAsync().ConfigureAwait(false);
             }
 
             await _wsl.RunWslAsync(new[] { "-t", LauncherConstants.DistroName }).ConfigureAwait(false);
@@ -2042,6 +2075,98 @@ echo "CHIM-MCP installed and enabled."
                 StartButtonText = "Start Server";
             });
         }
+    }
+
+    /// <summary>
+    /// The process ids of start_env running in the distro. A stopped distro is never booted to look:
+    /// the process is only searched for once the distro is listed as running.
+    /// </summary>
+    private async Task<string[]> FindRunningStartEnvAsync(CancellationToken cancellationToken = default)
+    {
+        if (!await _wsl.DistroRunningAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var result = await _wsl.RunWslAsync(
+                new[] { "-d", _wsl.DistroName, "-u", "root", "--exec", "pgrep", "-f", StartEnvProcessPattern },
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            return [];
+        }
+
+        return result.StandardOutput
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Where(pid => int.TryParse(pid, out _))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Shows a start_env that is already running, such as one left from before a launcher restart,
+    /// as Running so Start never launches a second one. Returns whether one was found.
+    /// </summary>
+    private async Task<bool> TryAdoptRunningServerAsync(CancellationToken cancellationToken = default)
+    {
+        if ((await FindRunningStartEnvAsync(cancellationToken).ConfigureAwait(false)).Length == 0)
+        {
+            return false;
+        }
+
+        RunOnUi(() =>
+        {
+            if (IsServerRunning || IsServerStarting)
+            {
+                return;
+            }
+
+            IsServerRunning = true;
+            StartButtonText = "Server is Running";
+            AppendLog("DwemerDistro is already running. Use Stop to shut it down." + Environment.NewLine);
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Stops a start_env this launcher did not start through its own shutdown path: the newline its
+    /// "Press Enter to shutdown" prompt waits for is written straight to its input, then it gets the
+    /// same bounded wait as a tracked stop. The caller's distro terminate is the fallback.
+    /// </summary>
+    private async Task StopUntrackedServerAsync()
+    {
+        var pids = await FindRunningStartEnvAsync().ConfigureAwait(false);
+        if (pids.Length == 0)
+        {
+            AppendLog("DwemerDistro was not running." + Environment.NewLine);
+            return;
+        }
+
+        foreach (var pid in pids)
+        {
+            var sent = await _wsl.RunWslWithInputAsync(
+                    new[] { "-d", _wsl.DistroName, "-u", "root", "--exec", "tee", $"/proc/{pid}/fd/0" },
+                    "\n")
+                .ConfigureAwait(false);
+            if (!sent.Succeeded)
+            {
+                AppendLog($"Could not reach the running server's console: {GetCommandError(sent)}{Environment.NewLine}", "yellow");
+                return;
+            }
+        }
+
+        AppendLog("Sent the shutdown request to the running server." + Environment.NewLine);
+        var elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < ServerStopTimeout)
+        {
+            await Task.Delay(ServerStopPollInterval).ConfigureAwait(false);
+            if ((await FindRunningStartEnvAsync().ConfigureAwait(false)).Length == 0)
+            {
+                return;
+            }
+        }
+
+        AppendLog("DwemerDistro did not stop within 3 minutes." + Environment.NewLine, "yellow");
     }
 
     /// <summary>
@@ -5517,7 +5642,10 @@ fi
             using var timeoutCts = new CancellationTokenSource(timeout);
             try
             {
-                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                // start_env's final line means its shutdown finished, even while the console lingers.
+                var exited = process.WaitForExitAsync(timeoutCts.Token);
+                var stopped = await Task.WhenAny(exited, _serverStoppedLine?.Task ?? exited).ConfigureAwait(false);
+                await stopped.ConfigureAwait(false);
                 _serverProcess = null;
                 return true;
             }
