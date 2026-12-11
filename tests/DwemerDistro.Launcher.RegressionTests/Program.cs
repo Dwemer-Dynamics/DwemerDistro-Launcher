@@ -1421,6 +1421,15 @@ finally
            && customMods[1].GameName.Length == 0 && customMods[1].AuthorCredit.Length == 0
            && (customMods[0] with { Author = "" }).AuthorCredit == "By owner",
         "Optional custom mod game and author must parse when present, stay empty when absent, and fall back to the owner.");
+    Assert(CustomModService.IsSafeModUrl("http://127.0.0.1:19000/meadow/ui/", "meadow", "meadow")
+           && CustomModService.IsSafeModUrl("http://127.0.0.1:8081/meadow/health.php", "meadow", "meadow")
+           && CustomModService.IsSafeModAssetUrl("http://127.0.0.1:19000/meadow/ui/icon.png", "meadow", "meadow"),
+        "Registered lowercase folders support dashboard, health and asset URLs.");
+    Assert(!CustomModService.IsSafeModUrl("http://127.0.0.1:19000/meadow/ui/", "meadow")
+           && !CustomModService.IsSafeModUrl("http://127.0.0.1:19000/meadow/ui/", "orchard", "meadow")
+           && !CustomModService.IsSafeModUrl("http://127.0.0.1:19000/orchard/ui/", "meadow", "meadow")
+           && !CustomModService.IsSafeModUrl("http://127.0.0.1:8080/meadow/ui/", "meadow", "meadow"),
+        "Lowercase direct URLs require the registered folder, matching id and approved origin.");
     Assert(!CustomModService.IsSafeModUrl("http://127.0.0.1:19000/custom-mods/example-server/../HerikaServer/", "example-server")
            && !CustomModService.IsSafeModUrl("http://127.0.0.1:19000/custom-mods/example-server/.git/config", "example-server")
            && !CustomModService.IsSafeModUrl("http://127.0.0.1:19000/custom-mods/example-server/ui/\n", "example-server")

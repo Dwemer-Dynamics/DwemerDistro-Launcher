@@ -324,8 +324,11 @@ public sealed partial class CustomModService(WslService wsl)
 
         var routeBase = RouteBasePattern().Match(url);
         var prefix = routeBase.Value + modId + "/";
-        if (!string.IsNullOrEmpty(serverFolder) && Regex.IsMatch(serverFolder, "^[A-Z][A-Za-z0-9]{0,40}Server$"))
+        if (!string.IsNullOrEmpty(serverFolder))
         {
+            if (!(serverFolder == modId && Regex.IsMatch(serverFolder, @"^[a-z][a-z0-9]+\z")) &&
+                !Regex.IsMatch(serverFolder, @"^[A-Z][A-Za-z0-9]{0,40}Server\z"))
+                return false;
             var origin = Regex.Match(url, @"^http://127\.0\.0\.1:(?:8081|19[0-9]{3})/");
             if (!origin.Success) return false;
             prefix = origin.Value + serverFolder + "/";
