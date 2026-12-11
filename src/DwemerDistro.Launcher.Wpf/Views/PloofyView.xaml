@@ -212,9 +212,9 @@
                                        Text="Ploofy is an AI provider that provides fine-tuned roleplay models." />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="170" Margin="16,0,0,0">
-                            <Button Style="{StaticResource Ploofy.Button}" Click="Link_Click" Tag="https://ploofy.ai/portal?join=1" Margin="0,0,0,10"
+                            <Button Style="{StaticResource Ploofy.Button}" Click="Link_Click" Tag="https://ploofy.ai/" Margin="0,0,0,10"
                                     Padding="24,12" FontSize="17" FontWeight="Black" Foreground="#000A0D" TextOptions.TextFormattingMode="Display"
-                                    Content="Try Alpha!" ToolTip="Join the Ploofy free alpha in your web browser." />
+                                    Content="Try Alpha!" ToolTip="Open ploofy.ai in your web browser." />
                             <Button Style="{StaticResource Ploofy.Button}" Background="#5865F2" BorderBrush="#5865F2" Foreground="White"
                                     Padding="14,8" FontSize="13.5" Click="Link_Click" Tag="https://discord.gg/wndXpYJN7V"
                                     ToolTip="Join the Ploofy Discord in your web browser.">
