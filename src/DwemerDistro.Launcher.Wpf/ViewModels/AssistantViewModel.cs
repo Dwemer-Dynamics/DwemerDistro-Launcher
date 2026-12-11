@@ -861,7 +861,12 @@ public sealed partial class AssistantViewModel : ObservableObject
     public AssistantModelOption? SelectedModel
     {
         get => _selectedModel;
-        set { if (SetProperty(ref _selectedModel, value)) OnPropertyChanged(nameof(CanAttachImages)); }
+        set
+        {
+            if (!SetProperty(ref _selectedModel, value)) return;
+            OnPropertyChanged(nameof(CanAttachImages));
+            if (IsOpenRouter && SelectedOpenRouterKey is not null) PushWebEngine();
+        }
     }
 
     /// <summary>The chosen model reads images. A text-only model is offered text attachments only.</summary>
@@ -1216,6 +1221,8 @@ public sealed partial class AssistantViewModel : ObservableObject
         }
         _connectionIntent = true;
         SetHomeConfigProposal(null);
+        // The provider being connected is the user's pick; CHIM 4's assistant follows it.
+        PushWebEngine();
         if (!_ownsDistroActivity)
         {
             if (!_host.TryBeginSessionActivity())

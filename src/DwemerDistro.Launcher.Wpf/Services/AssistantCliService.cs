@@ -62,6 +62,14 @@ public interface IAssistantCli
     /// </summary>
     Task<IAssistantTransport> StartServeAsync(string taskId, bool reuseCodexSignIn, CancellationToken cancellationToken) =>
         StartServeAsync(taskId, cancellationToken);
+
+    /// <summary>
+    /// Saves in Core the engine it runs for web clients such as CHIM 4: codex, openrouter with its model and key id, or
+    /// claude (which runs only in this launcher, so Core tells those clients to open it). False when Core refused, for
+    /// example an older Core without the command; the caller only logs it.
+    /// </summary>
+    Task<bool> SetWebEngineAsync(string engine, string? model, string? keyId, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }
 
 public interface IAssistantTransport : IAsyncDisposable
@@ -262,6 +270,31 @@ public sealed partial class AssistantCliService : IAssistantCli
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
     private static partial Regex DistroNameRegex();
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._/-]{0,99}\z")]
+    private static partial Regex EngineModelRegex();
+
+    [GeneratedRegex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z")]
+    private static partial Regex KeyIdRegex();
+
+    public async Task<bool> SetWebEngineAsync(string engine, string? model, string? keyId, CancellationToken cancellationToken)
+    {
+        if (engine is not ("codex" or "openrouter" or "claude")) throw new ArgumentException("Unknown engine.", nameof(engine));
+        List<string> cli = ["/usr/local/bin/ddistro_api", "engine", "--engine", engine];
+        // Core saves an OpenRouter choice with its model and key only together; without both, web clients are told to choose a key.
+        if (engine == "openrouter" && EngineModelRegex().IsMatch(model ?? string.Empty) && KeyIdRegex().IsMatch(keyId ?? string.Empty))
+            cli.AddRange(["--model", model!, "--key-id", keyId!]);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            var result = await RunSupervisedAsync([.. cli], timeout.Token).ConfigureAwait(false);
+            LauncherLogService.Operation($"Assistant web engine {engine}; exit code {result.ExitCode}");
+            return result.Succeeded;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
 
     public async Task<AssistantCliResult> RunAsync(
         IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
