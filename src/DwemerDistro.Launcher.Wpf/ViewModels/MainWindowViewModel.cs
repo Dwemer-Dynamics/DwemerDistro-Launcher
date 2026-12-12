@@ -1914,7 +1914,7 @@ echo "CHIM-MCP installed and enabled."
     private async Task CheckStobeMeitouAsync()
     {
         const string title = "StobeMeitou";
-        const string check = """
+        string check = """
             service=/etc/init.d/stobemeitou
             [ -x "$service" ] && [ ! -L "$service" ] && [ "$(stat -c %u:%a "$service")" = 0:755 ] || exit 44
             if [ "$1" = repair ]; then "$service" restart || exit 1; fi
@@ -1922,7 +1922,7 @@ echo "CHIM-MCP installed and enabled."
             php -r 'foreach ([18097,18098] as $port) if (!@fsockopen("127.0.0.1",$port,$errno,$error,2)) exit(1);' || exit 1
             curl -fsS --noproxy '*' --max-time 4 http://127.0.0.1:8096/stobemeitou/api/v1/health |
                 php -r '$h=json_decode(stream_get_contents(STDIN),true); exit(isset($h["protocol"],$h["capabilities"])?0:1);'
-            """;
+            """.ReplaceLineEndings("\n");
         try
         {
             if (!await _wsl.DistroRunningAsync() || !CanAccessDistro())
