@@ -320,6 +320,7 @@ echo "CHIM-MCP installed and enabled."
 
         OpenPiperVoicesFolderCommand = new RelayCommand(() => OpenFolder(@"\\wsl.localhost\DwemerAI4Skyrim3\home\dwemer\piper\voices"), CanAccessDistro);
 
+        StobeMeitouCommand = new AsyncRelayCommand(CheckStobeMeitouAsync, CanAccessDistro);
         OpenTerminalCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- /usr/local/bin/terminal"), CanAccessDistro);
         ViewMemoryUsageCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -- htop"), CanAccessDistro);
         ExportDistroCommand = new AsyncRelayCommand(ExportDistroAsync, CanStartExclusiveDistroOperation);
@@ -883,6 +884,7 @@ echo "CHIM-MCP installed and enabled."
     public RelayCommand OpenDiscordCommand { get; }
     public RelayCommand OpenPatreonCommand { get; }
     public RelayCommand OpenPiperVoicesFolderCommand { get; }
+    public AsyncRelayCommand StobeMeitouCommand { get; }
     public RelayCommand OpenTerminalCommand { get; }
     public RelayCommand ViewMemoryUsageCommand { get; }
     public AsyncRelayCommand ExportDistroCommand { get; }
@@ -1909,6 +1911,64 @@ echo "CHIM-MCP installed and enabled."
         return !isServerRunning && !isServerStarting && canStartServer;
     }
 
+    private async Task CheckStobeMeitouAsync()
+    {
+        const string title = "StobeMeitou";
+        string check = """
+            service=/etc/init.d/stobemeitou
+            [ -x "$service" ] && [ ! -L "$service" ] && [ "$(stat -c %u:%a "$service")" = 0:755 ] || exit 44
+            if [ "$1" = repair ]; then "$service" restart || exit 1; fi
+            "$service" status || exit 1
+            php -r 'foreach ([18097,18098] as $port) if (!@fsockopen("127.0.0.1",$port,$errno,$error,2)) exit(1);' || exit 1
+            curl -fsS --noproxy '*' --max-time 4 http://127.0.0.1:8096/stobemeitou/api/v1/health |
+                php -r '$h=json_decode(stream_get_contents(STDIN),true); exit(isset($h["protocol"],$h["capabilities"])?0:1);'
+            """.ReplaceLineEndings("\n");
+        try
+        {
+            if (!await _wsl.DistroRunningAsync() || !CanAccessDistro())
+            {
+                MessageBox.Show("Start DwemerDistro and wait for maintenance to finish first.", title);
+                return;
+            }
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var result = await _wsl.RunWslAsync(["-d", _wsl.DistroName, "-u", "root", "--exec", "/bin/bash", "-o", "pipefail", "-c", check], cancellationToken: timeout.Token);
+            if (result.ExitCode == 44)
+            {
+                MessageBox.Show("No trusted StobeMeitou service found. Check the server installation.", title);
+                return;
+            }
+
+            if (!result.Succeeded)
+            {
+                if (MessageBox.Show("StobeMeitou did not answer. Restart its background services and check again?",
+                    title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                if (!CanAccessDistro() || !await _wsl.DistroRunningAsync())
+                {
+                    return;
+                }
+
+                using var repair = new CancellationTokenSource(TimeSpan.FromSeconds(330));
+                result = await _wsl.RunWslAsync(["-d", _wsl.DistroName, "-u", "root", "--exec", "/bin/bash", "-o", "pipefail", "-c", check, "check", "repair"], cancellationToken: repair.Token);
+                if (!result.Succeeded)
+                {
+                    MessageBox.Show("Check the server logs and the web service on port 8096.", title);
+                    return;
+                }
+            }
+
+            _processRunner.OpenExternalUrl("http://127.0.0.1:8096/stobemeitou/ui/quickstart");
+        }
+        catch (Exception)
+        {
+            MessageBox.Show("Could not check StobeMeitou. Check that DwemerDistro is running.", title);
+        }
+    }
+
     private async Task OpenServerWebPageAsync(string gameKey)
     {
         var url = ResolveServerWebPageUrl(gameKey);
@@ -2419,6 +2479,7 @@ echo "CHIM-MCP installed and enabled."
         OpenDialecticCommand?.RaiseCanExecuteChanged();
         OpenReignCommand?.RaiseCanExecuteChanged();
         OpenPiperVoicesFolderCommand?.RaiseCanExecuteChanged();
+        StobeMeitouCommand?.RaiseCanExecuteChanged();
         OpenTerminalCommand?.RaiseCanExecuteChanged();
         ViewMemoryUsageCommand?.RaiseCanExecuteChanged();
         OpenHerikaRollbackCommand?.RaiseCanExecuteChanged();

@@ -134,3 +134,7 @@ the installer, ZIP and checksums to GitHub Releases manually.
 
 Installed launchers detect newer releases in the bottom `Launcher` section.
 Local candidates do not create releases or update users automatically.
+
+## Check and repair installed StobeMeitou services
+
+Check an existing StobeMeitou installation and offer a service restart on failure. Open setup only after a successful health check. Keep installation and channel selection outside the Launcher.
