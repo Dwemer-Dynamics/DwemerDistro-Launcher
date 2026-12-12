@@ -1932,7 +1932,7 @@ echo "CHIM-MCP installed and enabled."
             }
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var result = await _wsl.RunDistroAsUserAsync("root", new[] { "bash", "-c", check }, cancellationToken: timeout.Token);
+            var result = await _wsl.RunWslAsync(["-d", _wsl.DistroName, "-u", "root", "--exec", "/bin/bash", "-o", "pipefail", "-c", check], cancellationToken: timeout.Token);
             if (result.ExitCode == 44)
             {
                 MessageBox.Show("No trusted StobeMeitou service found. Check the server installation.", title);
@@ -1953,7 +1953,7 @@ echo "CHIM-MCP installed and enabled."
                 }
 
                 using var repair = new CancellationTokenSource(TimeSpan.FromSeconds(330));
-                result = await _wsl.RunDistroAsUserAsync("root", new[] { "bash", "-c", check, "check", "repair" }, cancellationToken: repair.Token);
+                result = await _wsl.RunWslAsync(["-d", _wsl.DistroName, "-u", "root", "--exec", "/bin/bash", "-o", "pipefail", "-c", check, "check", "repair"], cancellationToken: repair.Token);
                 if (!result.Succeeded)
                 {
                     MessageBox.Show("Check the server logs and the web service on port 8096.", title);
