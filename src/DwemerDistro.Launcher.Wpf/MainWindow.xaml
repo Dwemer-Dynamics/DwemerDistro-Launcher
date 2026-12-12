@@ -840,6 +840,7 @@
                                                 </StackPanel>
                                             </MenuItem.Header>
                                         </MenuItem>
+                                        <MenuItem Command="{Binding StobeMeitouCommand}" Header="Check StobeMeitou and open setup" />
                                         <MenuItem Command="{Binding OpenTerminalCommand}" AutomationProperties.Name="Terminal"
                                                 AutomationProperties.HelpText="Open a shell inside the DwemerAI4Skyrim3 distro as the dwemer user."
                                                 ToolTip="Open a shell inside the DwemerAI4Skyrim3 distro as the dwemer user.">
