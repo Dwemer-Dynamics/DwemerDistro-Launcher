@@ -22,6 +22,7 @@
    <Style.Triggers>
     <DataTrigger Binding="{Binding}" Value="TTS"><Setter Property="Background" Value="#45312A"/><Setter Property="TextElement.Foreground" Value="#FFB48A"/></DataTrigger>
     <DataTrigger Binding="{Binding}" Value="STT"><Setter Property="Background" Value="#2C4434"/><Setter Property="TextElement.Foreground" Value="#9BE3AB"/></DataTrigger>
+    <DataTrigger Binding="{Binding}" Value="MUSIC"><Setter Property="Background" Value="#45322A"/><Setter Property="TextElement.Foreground" Value="#FFCA98"/></DataTrigger>
     <DataTrigger Binding="{Binding}" Value="TRANSLATE"><Setter Property="Background" Value="#3D2F4D"/><Setter Property="TextElement.Foreground" Value="#D2A8FF"/></DataTrigger>
    </Style.Triggers>
   </Style>
@@ -42,14 +43,15 @@
   <StackPanel Grid.Row="1" Margin="0,0,0,12">
    <DockPanel><Button x:Name="AddCustom" DockPanel.Dock="Right" Content="Add custom key" Click="AddCustom_Click"/><TextBlock Text="Global keys for DwemerDistro" FontSize="14" Foreground="#CCCCCC" VerticalAlignment="Center"/></DockPanel>
    <TextBlock Text="Paste a key in its row and Save. Blank keeps the saved key. Hover or focus (i) to see what a service does." Foreground="#BBBBBB" Margin="0,8,0,0"/>
-   <TextBlock Text="CHIM, STOBE and DIALECTIC do not currently use these global API keys. Configure their keys in each mod's own settings." Foreground="#BBBBBB" Margin="0,4,0,0"/>
-   <StackPanel Orientation="Horizontal" Margin="0,10,0,0" AutomationProperties.Name="Filter services by type">
+   <TextBlock Text="CHIM 4 bard songs use Music keys. Configure older CHIM, STOBE and DIALECTIC versions in their own settings." Foreground="#BBBBBB" Margin="0,4,0,0"/>
+   <WrapPanel Margin="0,10,0,0" AutomationProperties.Name="Filter services by type">
     <RadioButton x:Name="AllFilter" Style="{StaticResource ApiKeys.FilterChip}" Content="All" Tag="" IsChecked="True" Checked="Filter_Checked"/>
     <RadioButton Style="{StaticResource ApiKeys.FilterChip}" Content="LLM" Tag="LLM" Checked="Filter_Checked" ToolTip="Chat AI models"/>
     <RadioButton Style="{StaticResource ApiKeys.FilterChip}" Content="Voice (TTS)" Tag="TTS" Checked="Filter_Checked" ToolTip="Text-to-speech voices"/>
     <RadioButton Style="{StaticResource ApiKeys.FilterChip}" Content="Speech-to-text" Tag="STT" Checked="Filter_Checked" ToolTip="Turns your voice into text"/>
     <RadioButton Style="{StaticResource ApiKeys.FilterChip}" Content="Translation" Tag="TRANSLATE" Checked="Filter_Checked"/>
-   </StackPanel>
+    <RadioButton Style="{StaticResource ApiKeys.FilterChip}" Content="Music" Tag="MUSIC" Checked="Filter_Checked"/>
+   </WrapPanel>
   </StackPanel>
   <DataGrid x:Name="Rows" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" IsReadOnly="True" EnableRowVirtualization="False" EnableColumnVirtualization="False" SelectionMode="Single" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#404040" Background="#242424" Foreground="White" RowBackground="#292929" AlternatingRowBackground="#252525" BorderBrush="#444444" RowHeaderWidth="0" MinRowHeight="34" AutomationProperties.Name="Global API keys">
    <DataGrid.Columns>

@@ -53,6 +53,7 @@ public sealed class ProviderKeyRow : INotifyPropertyChanged {
         _label=key?.Label??(custom?"":DisplayProvider(provider)); _origin=key?.Origin??catalog.GetValueOrDefault(provider)?.Origin??""; _custom=custom;
     }
     public static string DisplayProvider(string provider)=>provider switch {
+        "sunoapi"=>"SunoAPI.org", "fal"=>"fal.ai", "ace_step"=>"ACE-Step",
         "openrouter"=>"OpenRouter", "openai"=>"OpenAI", "google"=>"Google", "azure"=>"Azure", "elevenlabs"=>"ElevenLabs",
         "nano_gpt"=>"Nano-GPT", "deepl"=>"DeepL", "ollama_cloud"=>"Ollama Cloud", "atlascloud"=>"Atlas Cloud", "custom_openai"=>"Custom", _=>char.ToUpperInvariant(provider[0])+provider[1..]
     };
@@ -81,7 +82,10 @@ public sealed record ServiceInfo(string? Icon, string Monogram, string? Url, str
         "google"=>Known("google","https://aistudio.google.com/apikey",["LLM"],"Gemini chat models from Google AI Studio."),
         "groq"=>Known("groq","https://console.groq.com/keys",["LLM","STT"],"Very fast hosted chat models and speech-to-text."),
         "azure"=>Known("azure","https://portal.azure.com/",["TTS"],"Microsoft Azure speech voices for text-to-speech."),
-        "elevenlabs"=>Known("elevenlabs","https://elevenlabs.io/app/settings/api-keys",["TTS"],"High-quality cloud voices and voice cloning."),
+        "sunoapi"=>Known("sunoapi","https://sunoapi.org",["MUSIC"],"Third-party gateway for sung music. Use a SunoAPI.org key for apibox.erweima.ai."),
+        "fal"=>Known("fal","https://fal.ai/dashboard/keys",["MUSIC"],"Generate sung music through fal.run with a fal.ai key."),
+        "ace_step"=>Fallback("",origin,["MUSIC"],"Only for protected ACE-Step servers. Enter the exact HTTPS or loopback origin.") with { Icon="/Assets/apikey-ace-step.png" },
+        "elevenlabs"=>Known("elevenlabs","https://elevenlabs.io/app/settings/api-keys",["TTS","MUSIC"],"Cloud voices and sung music. Music requires access on this key."),
         "inworld"=>Known("inworld","https://platform.inworld.ai/",["TTS"],"Expressive, low-latency character voices."),
         "cartesia"=>Known("cartesia","https://play.cartesia.ai/keys",["TTS"],"Realistic voices with very low delay."),
         "deepgram"=>Known("deepgram","https://console.deepgram.com/",["TTS","STT"],"Fast speech-to-text and natural voices."),
