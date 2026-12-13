@@ -645,21 +645,21 @@ public partial class MainWindow : Window
 
     private void GameRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // SelectedItem binds one way so the empty selection while LLM Studio shows never reaches SelectedGame.
+        // SelectedItem binds one way so the empty selection while a standalone entry shows never reaches SelectedGame.
         if (GameRail.SelectedItem is Models.GameProfile game)
         {
             _viewModel.SelectedGame = game;
             _viewModel.IsLmStudioSelected = false;
+            _viewModel.IsC3Selected = false;
         }
 
         UpdateSelectedGameDetails();
     }
 
-    // One rail selection is visible at a time. The item's IsSelected is bound to IsLmStudioSelected, which a
-    // game selection clears; clearing GameRail leaves SelectedGame on the last game.
-    private void LmStudioRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    // Clearing the game highlight preserves the last server profile.
+    private void StandaloneRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (LmStudioRail.SelectedIndex == 0)
+        if (StandaloneRail.SelectedIndex >= 0)
         {
             GameRail.SelectedIndex = -1;
         }
@@ -1004,6 +1004,7 @@ public partial class MainWindow : Window
             4 => AssistantLandmark,
             5 => ApiKeysHost,
             6 => PloofyLandmark,
+            _ when _viewModel.IsC3View => C3Landmark,
             _ => _viewModel.IsLmStudioView ? LmStudioLandmark : LibraryLandmark
         };
         // Visual order: the full-width header, the sidebar's game list and utilities, then the page and console.

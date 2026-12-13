@@ -392,12 +392,26 @@ public sealed partial class MainWindowViewModel
         {
             if (SetProperty(ref _isLmStudioSelected, value))
             {
-                RaiseLmStudioViewChanged();
+                RaiseOfficialViewChanged();
             }
         }
     }
 
-    public bool IsOfficialGameView => IsOfficialModsView && !_isLmStudioSelected;
+    private bool _isC3Selected;
+    public bool IsC3Selected
+    {
+        get => _isC3Selected;
+        set
+        {
+            if (SetProperty(ref _isC3Selected, value))
+            {
+                RaiseOfficialViewChanged();
+            }
+        }
+    }
+
+    public bool IsC3View => IsOfficialModsView && IsC3Selected;
+    public bool IsOfficialGameView => IsOfficialModsView && !_isLmStudioSelected && !IsC3Selected;
     public bool IsLmStudioView => IsOfficialModsView && _isLmStudioSelected;
     public string LmStudioInstalledText { get => _lmStudioInstalledText; private set => SetProperty(ref _lmStudioInstalledText, value); }
 
@@ -759,8 +773,9 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsLmStudioStopped));
     }
 
-    private void RaiseLmStudioViewChanged()
+    private void RaiseOfficialViewChanged()
     {
+        OnPropertyChanged(nameof(IsC3View));
         OnPropertyChanged(nameof(IsOfficialGameView));
         OnPropertyChanged(nameof(IsLmStudioView));
     }

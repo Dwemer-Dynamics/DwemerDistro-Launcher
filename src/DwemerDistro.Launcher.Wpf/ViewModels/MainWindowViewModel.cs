@@ -301,6 +301,8 @@ echo "CHIM-MCP installed and enabled."
         OpenReignCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("REIGN"), () => CanAccessDistro() && ReignManager.CanUseInstalledFeatures);
         // Nexus pages are plain external links: they never probe WSL, never start a server, and
         // stay usable whatever the local server is doing.
+        DownloadC3Command = new RelayCommand(() => _processRunner.OpenExternalUrl(
+            "https://github.com/Dwemer-Dynamics/mechwarrior-c3-standalone/releases/download/v0.1.6/C3.-.Standalone.0.1.6.zip"));
         OpenChimNexusCommand = new RelayCommand(() => OpenModNexusPage("CHIM"));
         OpenStobeNexusCommand = new RelayCommand(() => OpenModNexusPage("STOBE"));
         OpenDialecticNexusCommand = new RelayCommand(() => OpenModNexusPage("DIALECTIC"));
@@ -868,6 +870,7 @@ echo "CHIM-MCP installed and enabled."
     public AsyncRelayCommand OpenReignCommand { get; }
 
     public AsyncRelayCommand OpenLorkhanCommand { get; }
+    public RelayCommand DownloadC3Command { get; }
     public RelayCommand OpenChimNexusCommand { get; }
     public RelayCommand OpenStobeNexusCommand { get; }
     public RelayCommand OpenDialecticNexusCommand { get; }

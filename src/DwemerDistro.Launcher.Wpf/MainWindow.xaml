@@ -733,14 +733,22 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <!-- LLM Studio sits with the official games but is not a game: its own list, so SelectedGame
-                             keeps a game while this entry is selected. -->
-                        <ListBox x:Name="LmStudioRail" Background="Transparent" BorderThickness="0" Padding="0"
+                        <!-- Keep entries without a game server separate so SelectedGame stays on the last server profile. -->
+                        <ListBox x:Name="StandaloneRail" Background="Transparent" BorderThickness="0" Padding="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                 SelectionChanged="LmStudioRail_SelectionChanged"
+                                 SelectionChanged="StandaloneRail_SelectionChanged"
                                  PreviewMouseLeftButtonUp="ModRail_PreviewMouseLeftButtonUp" PreviewKeyDown="ModRail_PreviewKeyDown"
                                  Visibility="{Binding IsOfficialModsView, Converter={StaticResource BoolToVisibility}}"
-                                 AutomationProperties.Name="Local AI">
+                                 AutomationProperties.Name="Standalone tools and mods">
+                            <ListBoxItem Style="{StaticResource GameCenter.RailItem}" IsSelected="{Binding IsC3Selected, Mode=TwoWay}"
+                                         AutomationProperties.Name="C3 for MechWarrior 5: Mercenaries">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="Assets/C3.png" Width="26" Height="26" Margin="0,0,10,0"
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock Text="C3" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                                </StackPanel>
+                            </ListBoxItem>
                             <ListBoxItem Style="{StaticResource GameCenter.RailItem}" IsSelected="{Binding IsLmStudioSelected, Mode=TwoWay}"
                                          AutomationProperties.Name="LLM Studio">
                                 <Grid>
@@ -1877,6 +1885,24 @@
                         </Grid>
                     </Border>
                 </Grid>
+
+                <Border x:Name="C3Landmark" Margin="18,16,18,12" Style="{StaticResource GameCenter.Card}"
+                        Visibility="{Binding IsC3View, Converter={StaticResource BoolToVisibility}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="520" Margin="24" VerticalAlignment="Center">
+                            <Image Source="Assets/C3.png" Width="112" Height="112" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <TextBlock Text="C3 - Standalone" Style="{StaticResource GameCenter.ModTitle}" TextAlignment="Center" Margin="0,16,0,4" />
+                            <TextBlock Text="MechWarrior 5: Mercenaries" Style="{StaticResource GameCenter.SectionHeading}" TextAlignment="Center" />
+                            <TextBlock Text="Give your lance voice orders in single-player missions. Speech recognition runs offline in English. No server required."
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,20" />
+                            <Button Content="Download Mod" Command="{Binding DownloadC3Command}" Style="{StaticResource GameCenter.PrimaryButton}"
+                                    HorizontalAlignment="Center" Padding="24,10" AutomationProperties.Name="Download C3 Standalone for Windows x64" />
+                            <TextBlock Text="0.1.6  ·  Windows x64  ·  295 MB" Style="{StaticResource GameCenter.Caption}" TextAlignment="Center" Margin="0,8,0,20" />
+                            <TextBlock Text="Extract MechWarriorC3 into MW5Mercs\Mods. Enable C3 in the Mods menu and restart the game. Hold Left Alt to speak an order, then release."
+                                       TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource GameCenter.Caption}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
 
                 <!-- LLM Studio guided cards: the engine first, then what is loaded and the downloaded library on the left, and a
                      prompt test, the saved startup models, recommended downloads and connection details on the right. Two columns
