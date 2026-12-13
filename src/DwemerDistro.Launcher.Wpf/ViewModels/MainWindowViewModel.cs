@@ -847,7 +847,7 @@ echo "CHIM-MCP installed and enabled."
     // C3 shares the artwork and details layout without replacing the active server profile.
     private static readonly GameProfile C3Profile = new(
         "C3", "C3", "MechWarrior 5: Mercenaries",
-        string.Empty, "pack://application:,,,/Assets/GameCenter/c3-hero.png",
+        string.Empty, "pack://application:,,,/Assets/GameCenter/c3-hero.jpg",
         string.Empty, "pack://application:,,,/Assets/C3.png",
         "pack://application:,,,/Assets/GameCenter/c3-backdrop.jpg");
 
