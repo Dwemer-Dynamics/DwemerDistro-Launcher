@@ -939,20 +939,7 @@
                                 </Grid.Style>
                                 <!-- Decorative blurred landscape that fills the panel around the 16:9 artwork. -->
                                 <Image x:Name="HeroBackdrop" Source="{Binding DisplayedGame.BackdropImageSource}" Stretch="UniformToFill"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                    <Image.Style>
-                                        <Style TargetType="Image">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding DisplayedGame.Key}" Value="C3">
-                                                    <Setter Property="Opacity" Value="0.55" />
-                                                    <Setter Property="Effect">
-                                                        <Setter.Value><BlurEffect Radius="32" /></Setter.Value>
-                                                    </Setter>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Image.Style>
-                                </Image>
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                                 <Image x:Name="HeroArt" Source="{Binding DisplayedGame.HeroImageSource}" Stretch="Uniform"
                                        AutomationProperties.Name="{Binding DisplayedGame.Name, StringFormat={}{0} artwork}" />
                                 <Border x:Name="HeroHighContrastFallback" Visibility="Collapsed"
@@ -984,21 +971,17 @@
                                 <Grid>
                                     <StackPanel x:Name="C3Details" Visibility="Collapsed">
                                         <TextBlock Text="C3 Standalone" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
-                                        <TextBlock Text="Version 0.1.6" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,4" />
-                                        <TextBlock Text="Windows x64  ·  295 MB" Style="{StaticResource GameCenter.Caption}" Margin="0,0,0,14" />
+                                        <TextBlock Text="0.1.6 (Main)" Foreground="LimeGreen" Margin="0,8,0,10" MinHeight="52"
+                                                   TextWrapping="Wrap" AutomationProperties.Name="C3 release" />
                                         <Button Content="Download Mod" Command="{Binding DownloadC3Command}" Tag="&#xE896;"
                                                 Style="{StaticResource GameCenter.ModAction.GoOpenButton}"
                                                 AutomationProperties.Name="Download C3 Standalone for Windows x64" />
-                                        <TextBlock Text="Installation" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,20,0,6" />
-                                        <TextBlock Text="Extract the ZIP and copy MechWarriorC3 into MW5Mercs\Mods."
-                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" />
-                                        <TextBlock Text="Enable C3 - Standalone in the Mods menu and restart the game."
-                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" Margin="0,8,0,0" />
-                                        <TextBlock Text="Voice orders" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,20,0,6" />
-                                        <TextBlock Text="In a single-player mission, hold Left Alt, say “Form on me” and release."
-                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" />
-                                        <TextBlock Text="{Binding DisplayedGame.Description}" TextWrapping="Wrap"
-                                                   Style="{StaticResource GameCenter.Caption}" Margin="0,8,0,0" />
+                                        <HeaderedContentControl Header="Update" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                            <Button Content="Changelog" Command="{Binding ShowC3ChangelogCommand}" Tag="&#xE8A5;"
+                                                    Style="{StaticResource GameCenter.ModAction.Row}"
+                                                    AutomationProperties.Name="C3 changelog"
+                                                    AutomationProperties.HelpText="Show what changed in the latest C3 release." />
+                                        </HeaderedContentControl>
                                     </StackPanel>
                                     <StackPanel x:Name="ChimDetails" Visibility="Collapsed">
                                         <!-- The branded title already sits under the artwork; this card only names the server. -->

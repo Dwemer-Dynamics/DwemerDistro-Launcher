@@ -301,6 +301,7 @@ echo "CHIM-MCP installed and enabled."
         OpenReignCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("REIGN"), () => CanAccessDistro() && ReignManager.CanUseInstalledFeatures);
         // Nexus pages are plain external links: they never probe WSL, never start a server, and
         // stay usable whatever the local server is doing.
+        ShowC3ChangelogCommand = new RelayCommand(() => ShowModChangelog("C3", beta: false));
         DownloadC3Command = new RelayCommand(() => _processRunner.OpenExternalUrl(
             "https://github.com/Dwemer-Dynamics/mechwarrior-c3-standalone/releases/download/v0.1.6/C3.-.Standalone.0.1.6.zip"));
         OpenChimNexusCommand = new RelayCommand(() => OpenModNexusPage("CHIM"));
@@ -844,11 +845,11 @@ echo "CHIM-MCP installed and enabled."
     public ObservableCollection<GameProfile> GameProfiles { get; }
 
     // C3 shares the artwork and details layout without replacing the active server profile.
-    private const string C3Banner = "pack://application:,,,/Assets/GameCenter/c3-hero.png";
     private static readonly GameProfile C3Profile = new(
         "C3", "C3", "MechWarrior 5: Mercenaries",
-        "English speech recognition runs offline. No server required.",
-        C3Banner, string.Empty, "pack://application:,,,/Assets/C3.png", C3Banner);
+        string.Empty, "pack://application:,,,/Assets/GameCenter/c3-hero.png",
+        string.Empty, "pack://application:,,,/Assets/C3.png",
+        "pack://application:,,,/Assets/GameCenter/c3-backdrop.jpg");
 
     public GameProfile DisplayedGame => IsC3Selected ? C3Profile : SelectedGame;
 
@@ -880,6 +881,7 @@ echo "CHIM-MCP installed and enabled."
     public AsyncRelayCommand OpenReignCommand { get; }
 
     public AsyncRelayCommand OpenLorkhanCommand { get; }
+    public RelayCommand ShowC3ChangelogCommand { get; }
     public RelayCommand DownloadC3Command { get; }
     public RelayCommand OpenChimNexusCommand { get; }
     public RelayCommand OpenStobeNexusCommand { get; }
