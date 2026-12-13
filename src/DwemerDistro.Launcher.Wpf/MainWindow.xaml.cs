@@ -365,7 +365,7 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.SelectedGame))
+        if (e.PropertyName == nameof(MainWindowViewModel.DisplayedGame))
         {
             _ = Dispatcher.BeginInvoke(UpdateSelectedGameDetails);
         }
@@ -767,7 +767,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var key = _viewModel.SelectedGame.Key;
+        var key = _viewModel.DisplayedGame.Key;
+        C3Details.Visibility = key == "C3" ? Visibility.Visible : Visibility.Collapsed;
         ChimDetails.Visibility = key == "CHIM" ? Visibility.Visible : Visibility.Collapsed;
         LorkhanDetails.Visibility = key == "LORKHAN" ? Visibility.Visible : Visibility.Collapsed;
         StobeDetails.Visibility = key == "STOBE" ? Visibility.Visible : Visibility.Collapsed;
@@ -1004,7 +1005,6 @@ public partial class MainWindow : Window
             4 => AssistantLandmark,
             5 => ApiKeysHost,
             6 => PloofyLandmark,
-            _ when _viewModel.IsC3View => C3Landmark,
             _ => _viewModel.IsLmStudioView ? LmStudioLandmark : LibraryLandmark
         };
         // Visual order: the full-width header, the sidebar's game list and utilities, then the page and console.

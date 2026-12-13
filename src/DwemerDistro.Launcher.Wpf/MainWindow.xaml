@@ -931,31 +931,44 @@
                                     <Style TargetType="Grid">
                                         <Setter Property="Background" Value="#151515" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SelectedGame.Key}" Value="ECHOES">
+                                            <DataTrigger Binding="{Binding DisplayedGame.Key}" Value="ECHOES">
                                                 <Setter Property="Background" Value="{DynamicResource GameCenter.Brand.EchoesLeaf}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Grid.Style>
                                 <!-- Decorative blurred landscape that fills the panel around the 16:9 artwork. -->
-                                <Image x:Name="HeroBackdrop" Source="{Binding SelectedGame.BackdropImageSource}" Stretch="UniformToFill"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-                                <Image x:Name="HeroArt" Source="{Binding SelectedGame.HeroImageSource}" Stretch="Uniform"
-                                       AutomationProperties.Name="{Binding SelectedGame.Name, StringFormat={}{0} artwork}" />
+                                <Image x:Name="HeroBackdrop" Source="{Binding DisplayedGame.BackdropImageSource}" Stretch="UniformToFill"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DisplayedGame.Key}" Value="C3">
+                                                    <Setter Property="Opacity" Value="0.55" />
+                                                    <Setter Property="Effect">
+                                                        <Setter.Value><BlurEffect Radius="32" /></Setter.Value>
+                                                    </Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                                <Image x:Name="HeroArt" Source="{Binding DisplayedGame.HeroImageSource}" Stretch="Uniform"
+                                       AutomationProperties.Name="{Binding DisplayedGame.Name, StringFormat={}{0} artwork}" />
                                 <Border x:Name="HeroHighContrastFallback" Visibility="Collapsed"
                                         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
                                         BorderBrush="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" BorderThickness="2">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding SelectedGame.Name}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                                        <TextBlock Text="{Binding DisplayedGame.Name}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                                                    FontSize="34" FontWeight="Bold" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding SelectedGame.GameTitle}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                                        <TextBlock Text="{Binding DisplayedGame.GameTitle}" Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                                                    Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Center" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
                             <StackPanel Grid.Row="1" Margin="18,14">
-                                <TextBlock Text="{Binding SelectedGame.Name}" Style="{StaticResource GameCenter.ModTitle}" />
-                                <TextBlock Text="{Binding SelectedGame.GameTitle}"
+                                <TextBlock Text="{Binding DisplayedGame.Name}" Style="{StaticResource GameCenter.ModTitle}" />
+                                <TextBlock Text="{Binding DisplayedGame.GameTitle}"
                                            Foreground="{DynamicResource GameCenter.Text}"
                                            FontSize="12" FontWeight="SemiBold" Margin="0,3,0,0" />
                             </StackPanel>
@@ -969,6 +982,24 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                           Focusable="False" Padding="0,0,2,0">
                                 <Grid>
+                                    <StackPanel x:Name="C3Details" Visibility="Collapsed">
+                                        <TextBlock Text="C3 Standalone" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
+                                        <TextBlock Text="Version 0.1.6" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,4" />
+                                        <TextBlock Text="Windows x64  ·  295 MB" Style="{StaticResource GameCenter.Caption}" Margin="0,0,0,14" />
+                                        <Button Content="Download Mod" Command="{Binding DownloadC3Command}" Tag="&#xE896;"
+                                                Style="{StaticResource GameCenter.ModAction.GoOpenButton}"
+                                                AutomationProperties.Name="Download C3 Standalone for Windows x64" />
+                                        <TextBlock Text="Installation" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,20,0,6" />
+                                        <TextBlock Text="Extract the ZIP and copy MechWarriorC3 into MW5Mercs\Mods."
+                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" />
+                                        <TextBlock Text="Enable C3 - Standalone in the Mods menu and restart the game."
+                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" Margin="0,8,0,0" />
+                                        <TextBlock Text="Voice orders" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,20,0,6" />
+                                        <TextBlock Text="In a single-player mission, hold Left Alt, say “Form on me” and release."
+                                                   TextWrapping="Wrap" Style="{StaticResource GameCenter.Caption}" />
+                                        <TextBlock Text="{Binding DisplayedGame.Description}" TextWrapping="Wrap"
+                                                   Style="{StaticResource GameCenter.Caption}" Margin="0,8,0,0" />
+                                    </StackPanel>
                                     <StackPanel x:Name="ChimDetails" Visibility="Collapsed">
                                         <!-- The branded title already sits under the artwork; this card only names the server. -->
                                         <TextBlock Text="HerikaServer" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
@@ -1885,24 +1916,6 @@
                         </Grid>
                     </Border>
                 </Grid>
-
-                <Border x:Name="C3Landmark" Margin="18,16,18,12" Style="{StaticResource GameCenter.Card}"
-                        Visibility="{Binding IsC3View, Converter={StaticResource BoolToVisibility}}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel MaxWidth="520" Margin="24" VerticalAlignment="Center">
-                            <Image Source="Assets/C3.png" Width="112" Height="112" RenderOptions.BitmapScalingMode="HighQuality" />
-                            <TextBlock Text="C3 - Standalone" Style="{StaticResource GameCenter.ModTitle}" TextAlignment="Center" Margin="0,16,0,4" />
-                            <TextBlock Text="MechWarrior 5: Mercenaries" Style="{StaticResource GameCenter.SectionHeading}" TextAlignment="Center" />
-                            <TextBlock Text="Give your lance voice orders in single-player missions. Speech recognition runs offline in English. No server required."
-                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,20" />
-                            <Button Content="Download Mod" Command="{Binding DownloadC3Command}" Style="{StaticResource GameCenter.PrimaryButton}"
-                                    HorizontalAlignment="Center" Padding="24,10" AutomationProperties.Name="Download C3 Standalone for Windows x64" />
-                            <TextBlock Text="0.1.6  ·  Windows x64  ·  295 MB" Style="{StaticResource GameCenter.Caption}" TextAlignment="Center" Margin="0,8,0,20" />
-                            <TextBlock Text="Extract MechWarriorC3 into MW5Mercs\Mods. Enable C3 in the Mods menu and restart the game. Hold Left Alt to speak an order, then release."
-                                       TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource GameCenter.Caption}" />
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
 
                 <!-- LLM Studio guided cards: the engine first, then what is loaded and the downloaded library on the left, and a
                      prompt test, the saved startup models, recommended downloads and connection details on the right. Two columns
