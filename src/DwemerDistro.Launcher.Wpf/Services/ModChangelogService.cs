@@ -21,6 +21,7 @@ internal static class ModChangelogService
         "STOBE" => "Dwemer-Dynamics/STOBE",
         "DIALECTIC" => "Dwemer-Dynamics/Dialectic",
         "REIGN" => "Dwemer-Dynamics/Reign",
+        "C3" => "Dwemer-Dynamics/mechwarrior-c3-standalone",
         "ECHOES" => "Dwemer-Dynamics/mirthwood-echoes",
         _ => null
     };

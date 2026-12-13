@@ -392,7 +392,20 @@ public sealed partial class MainWindowViewModel
         {
             if (SetProperty(ref _isLmStudioSelected, value))
             {
-                RaiseLmStudioViewChanged();
+                RaiseOfficialViewChanged();
+            }
+        }
+    }
+
+    private bool _isC3Selected;
+    public bool IsC3Selected
+    {
+        get => _isC3Selected;
+        set
+        {
+            if (SetProperty(ref _isC3Selected, value))
+            {
+                RaiseOfficialViewChanged();
             }
         }
     }
@@ -759,8 +772,9 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsLmStudioStopped));
     }
 
-    private void RaiseLmStudioViewChanged()
+    private void RaiseOfficialViewChanged()
     {
+        OnPropertyChanged(nameof(DisplayedGame));
         OnPropertyChanged(nameof(IsOfficialGameView));
         OnPropertyChanged(nameof(IsLmStudioView));
     }

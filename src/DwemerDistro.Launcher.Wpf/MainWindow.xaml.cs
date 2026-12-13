@@ -365,7 +365,7 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.SelectedGame))
+        if (e.PropertyName == nameof(MainWindowViewModel.DisplayedGame))
         {
             _ = Dispatcher.BeginInvoke(UpdateSelectedGameDetails);
         }
@@ -645,21 +645,21 @@ public partial class MainWindow : Window
 
     private void GameRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // SelectedItem binds one way so the empty selection while LLM Studio shows never reaches SelectedGame.
+        // SelectedItem binds one way so the empty selection while a standalone entry shows never reaches SelectedGame.
         if (GameRail.SelectedItem is Models.GameProfile game)
         {
             _viewModel.SelectedGame = game;
             _viewModel.IsLmStudioSelected = false;
+            _viewModel.IsC3Selected = false;
         }
 
         UpdateSelectedGameDetails();
     }
 
-    // One rail selection is visible at a time. The item's IsSelected is bound to IsLmStudioSelected, which a
-    // game selection clears; clearing GameRail leaves SelectedGame on the last game.
-    private void LmStudioRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    // Clearing the game highlight preserves the last server profile.
+    private void StandaloneRail_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (LmStudioRail.SelectedIndex == 0)
+        if (StandaloneRail.SelectedIndex >= 0)
         {
             GameRail.SelectedIndex = -1;
         }
@@ -767,7 +767,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var key = _viewModel.SelectedGame.Key;
+        var key = _viewModel.DisplayedGame.Key;
+        C3Details.Visibility = key == "C3" ? Visibility.Visible : Visibility.Collapsed;
         ChimDetails.Visibility = key == "CHIM" ? Visibility.Visible : Visibility.Collapsed;
         LorkhanDetails.Visibility = key == "LORKHAN" ? Visibility.Visible : Visibility.Collapsed;
         StobeDetails.Visibility = key == "STOBE" ? Visibility.Visible : Visibility.Collapsed;
