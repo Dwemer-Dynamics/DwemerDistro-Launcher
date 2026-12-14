@@ -2667,10 +2667,11 @@ echo "CHIM-MCP installed and enabled."
         AppendLog(
             $"Launcher {currentVersion} sync: updating DwemerDistro core and shared components. Mods are unchanged.{Environment.NewLine}");
         SetAssistantStartupUpdateStage(UpdateStagePreparing);
+        _ = _dispatcher.BeginInvoke(() => StartupUpdate.Show(DescribeStartupUpdateStep(UpdateStagePreparing)));
 
         // Marshalled to the UI thread because the update drives button text, the operation lock, and
         // command states, exactly as the Components button does.
-        SystemUpdateRunResult result;
+        var result = SystemUpdateRunResult.Error;
         try
         {
             result = await _dispatcher
@@ -2689,6 +2690,10 @@ echo "CHIM-MCP installed and enabled."
             RaiseStartupDistroUpdateNotice(BuildStartupDistroUpdateNotice(
                 SystemUpdateRunResult.Error, null, ex.Message, shuttingDown: false, markerRecorded: false));
             throw;
+        }
+        finally
+        {
+            FinishStartupUpdateOverlay(result == SystemUpdateRunResult.Succeeded);
         }
 
         if (result != SystemUpdateRunResult.Succeeded)
@@ -3063,6 +3068,43 @@ echo "CHIM-MCP installed and enabled."
     /// <paramref name="deadline"/>, when given, is the caller's own timeout behind <paramref name="cancellationToken"/>;
     /// it stands still during each idle recheck while the update waits for a game to close.
     /// </summary>
+    /// <summary>
+    /// The greyed overlay over the launcher while the automatic startup update runs. Only that update shows it; Update
+    /// Distro and the Debian upgrade keep their own progress.
+    /// </summary>
+    public StartupUpdateOverlayState StartupUpdate { get; } = new();
+
+    /// <summary>The overlay's one line for an update stage marker.</summary>
+    internal static string DescribeStartupUpdateStep(string stage) => stage switch
+    {
+        UpdateStageDownload => "Downloading the latest distro files...",
+        UpdateStageCore => "Updating DwemerDistro core...",
+        UpdateStageShared => "Updating shared components...",
+        UpdateStageDatabase => "Upgrading the database to PostgreSQL 17...",
+        UpdateStageOperatingSystem => "Upgrading to Debian Trixie...",
+        UpdateStageRelease => "Finishing up...",
+        _ => "Preparing the update..."
+    };
+
+    /// <summary>
+    /// Ends the overlay: a success shows "up to date" for a moment, anything else closes it at once and the startup
+    /// update notice, when there is one, explains.
+    /// </summary>
+    private void FinishStartupUpdateOverlay(bool succeeded)
+    {
+        _ = _dispatcher.BeginInvoke(async () =>
+        {
+            if (!succeeded)
+            {
+                StartupUpdate.Hide();
+                return;
+            }
+            StartupUpdate.ShowDone();
+            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+            StartupUpdate.Hide();
+        });
+    }
+
     private async Task<bool> RunSharedDistroUpdateAsync(
         CancellationToken cancellationToken = default, PausableDeadline? deadline = null, bool migrationEntry = false,
         bool startSystemUpgrade = false)
@@ -3102,6 +3144,7 @@ echo "CHIM-MCP installed and enabled."
                     evidence = null;
                     SetAssistantStartupUpdateStage(marker);
                     ReportUpgradeProgress(phase: DescribeUpdateStage(marker));
+                    _ = _dispatcher.BeginInvoke(() => StartupUpdate.SetStep(DescribeStartupUpdateStep(marker)));
                     // update_gws prints its own one-line title, so the marker itself stays silent.
                     sharedComponentsStarted |= marker == UpdateStageShared;
                     return;

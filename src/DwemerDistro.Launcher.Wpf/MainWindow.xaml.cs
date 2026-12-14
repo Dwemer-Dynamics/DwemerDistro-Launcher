@@ -784,6 +784,17 @@ public partial class MainWindow : Window
         ToggleConsole();
     }
 
+    /// <summary>Skip for now on the startup update overlay: the same as Stop waiting under Database Maintenance.</summary>
+    private void StartupUpdateOverlay_SkipRequested(object? sender, EventArgs e)
+    {
+        if (!_viewModel.StopDatabaseUpgradeWaitCommand.CanExecute(null)) return;
+        _viewModel.StopDatabaseUpgradeWaitCommand.Execute(null);
+        _viewModel.StartupUpdate.SetWaitingForGames([], "Skipping the database upgrade for now...");
+    }
+
+    /// <summary>The overlay's console link opens and closes the console like the dock's own button.</summary>
+    private void StartupUpdateOverlay_ConsoleToggleRequested(object? sender, EventArgs e) => ToggleConsole();
+
     /// <summary>Opens the console if it is closed and moves focus to it, bringing the launcher forward first.</summary>
     internal void ShowConsole()
     {
@@ -843,6 +854,7 @@ public partial class MainWindow : Window
         var toggleLabel = _isConsoleExpanded ? "Hide Console" : "Show Console";
         AutomationProperties.SetName(ToggleConsoleButton, toggleLabel);
         ToggleConsoleButton.Content = toggleLabel;
+        StartupUpdateOverlayHost.SetConsoleOpen(_isConsoleExpanded);
 
         if (!_isConsoleExpanded)
         {
