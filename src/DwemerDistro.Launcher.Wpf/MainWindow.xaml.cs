@@ -785,6 +785,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Opens the console if it is closed and moves focus to it, bringing the launcher forward first.</summary>
+    /// <summary>Skip for now on the startup update overlay: the same as Stop waiting under Database Maintenance.</summary>
+    private void StartupUpdateOverlay_SkipRequested(object? sender, EventArgs e)
+    {
+        if (!_viewModel.StopDatabaseUpgradeWaitCommand.CanExecute(null)) return;
+        _viewModel.StopDatabaseUpgradeWaitCommand.Execute(null);
+        _viewModel.StartupUpdate.SetWaitingForGames([], "Skipping the database upgrade for now...");
+    }
+
     internal void ShowConsole()
     {
         if (_shutdownStarted)

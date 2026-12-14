@@ -589,6 +589,7 @@ public sealed partial class MainWindowViewModel
         migration.WaitingForGamesChanged += games =>
         {
             RunOnUi(() => IsDatabaseUpgradeWaiting = games.Count > 0);
+            _ = _dispatcher.BeginInvoke(() => StartupUpdate.SetWaitingForGames(games, DescribeStartupUpdateStep(UpdateStageDatabase)));
             if (games.Count == 0)
             {
                 return;

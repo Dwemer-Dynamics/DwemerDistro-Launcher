@@ -53,7 +53,8 @@ public sealed partial class MainWindowViewModel
     /// </summary>
     private void BeginDatabaseUpdateProgress()
     {
-        if (_upgradeProgress is not null || _shutdownCts.IsCancellationRequested) return;
+        // The startup update's overlay already says the database is upgrading; a second window would only cover it.
+        if (_upgradeProgress is not null || _shutdownCts.IsCancellationRequested || StartupUpdate.IsVisible) return;
         BeginUpgradeProgress(DatabaseUpdateHeading, DatabaseUpdateHeading, DatabaseUpdateHeading, activate: false, body: DatabaseUpdateBody);
         _databaseUpdateProgress = _upgradeProgress;
     }
