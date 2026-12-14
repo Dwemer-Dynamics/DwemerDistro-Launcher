@@ -1381,7 +1381,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("dotnet"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
-                artwork: "DwemerDistro.png"),
+                artwork: "component-dotnet.png"),
             CreateItem(
                 key: "minime",
                 title: "Minime and TXT2VEC",
