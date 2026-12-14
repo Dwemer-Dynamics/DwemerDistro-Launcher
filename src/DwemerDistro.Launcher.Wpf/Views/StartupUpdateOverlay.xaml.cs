@@ -28,6 +28,12 @@ public partial class StartupUpdateOverlay : System.Windows.Controls.UserControl
     /// <summary>Raised by Skip for now; the main window stops the database step's wait.</summary>
     public event EventHandler? SkipRequested;
 
+    /// <summary>Raised by the console link; the main window opens or closes the console and calls <see cref="SetConsoleOpen"/>.</summary>
+    public event EventHandler? ConsoleToggleRequested;
+
+    /// <summary>Keeps the link's words matching the console: Show console when closed, Hide console when open.</summary>
+    internal void SetConsoleOpen(bool open) => ConsoleButton.Content = open ? "Hide console" : "Show console";
+
     private void UpdateRunning()
     {
         if (IsVisible)
@@ -47,8 +53,5 @@ public partial class StartupUpdateOverlay : System.Windows.Controls.UserControl
 
     private void SkipButton_Click(object sender, RoutedEventArgs e) => SkipRequested?.Invoke(this, EventArgs.Empty);
 
-    private void ShowConsoleButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (System.Windows.Application.Current?.MainWindow is MainWindow main) main.ShowConsole();
-    }
+    private void ConsoleButton_Click(object sender, RoutedEventArgs e) => ConsoleToggleRequested?.Invoke(this, EventArgs.Empty);
 }

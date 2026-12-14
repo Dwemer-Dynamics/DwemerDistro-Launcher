@@ -115,9 +115,9 @@
                         Visibility="{Binding IsWaitingForGame, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.HelpText="Stops waiting. The database upgrade runs on a later update."
                         Click="SkipButton_Click" />
-                <Button Content="Show console" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,18,0,0"
+                <Button x:Name="ConsoleButton" Content="Show console" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,18,0,0"
                         Visibility="{Binding IsUpdating, Converter={StaticResource BoolToVisibility}}"
-                        Click="ShowConsoleButton_Click" />
+                        Click="ConsoleButton_Click" />
             </StackPanel>
         </Border>
     </Grid>

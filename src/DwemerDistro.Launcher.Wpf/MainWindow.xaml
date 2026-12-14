@@ -3284,10 +3284,11 @@
 
         <!-- Greys out everything below the title bar while the automatic startup update runs. The console dock stays
              above it so Show console works. -->
-        <views:StartupUpdateOverlay Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Panel.ZIndex="8"
+        <views:StartupUpdateOverlay x:Name="StartupUpdateOverlayHost" Grid.Row="1" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Panel.ZIndex="8"
                                     DataContext="{Binding StartupUpdate}"
                                     Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"
-                                    SkipRequested="StartupUpdateOverlay_SkipRequested" />
+                                    SkipRequested="StartupUpdateOverlay_SkipRequested"
+                                    ConsoleToggleRequested="StartupUpdateOverlay_ConsoleToggleRequested" />
         <Border x:Name="ConsoleScrim" Grid.Row="2" Grid.Column="1" Background="#99000000" Visibility="Collapsed" Panel.ZIndex="9" />
         <Border x:Name="ConsoleDockHost" Grid.Row="3" Grid.Column="1" Background="#1A1A1A"
                 BorderBrush="{DynamicResource GameCenter.BorderStrong}" BorderThickness="0,1,0,0" Panel.ZIndex="10">
