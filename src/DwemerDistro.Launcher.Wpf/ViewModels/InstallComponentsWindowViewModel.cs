@@ -1391,7 +1391,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 supportsAmdCpu: true,
                 tertiaryActionText: "Uninstall",
                 tertiaryActionCommand: CreateUninstallCommand("dotnet"),
-                artwork: "DwemerDistro.png"),
+                artwork: "component-dotnet.png"),
             CreateItem(
                 key: "minime",
                 title: "Minime and TXT2VEC",
