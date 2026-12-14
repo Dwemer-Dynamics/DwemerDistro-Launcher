@@ -611,8 +611,8 @@ finally
 
     // The shared component catalog: an embedded byte-identical copy of Core's file, validated with Core's grammar.
     var componentCatalog = ComponentCatalog.Embedded;
-    Assert(componentCatalog.Entries.Count == 19 && componentCatalog.CatalogVersion == "2026.12.14-1"
-           && componentCatalog.Sha256 == "b6faa99515af0487af777a185b3c0330c7030d848bfa8121ef38066826ba308e"
+    Assert(componentCatalog.Entries.Count == 19 && componentCatalog.CatalogVersion == "2026.12.14-2"
+           && componentCatalog.Sha256 == "4de8ac0a185ef00fb631e4998c23fb34fb34ae0ab641519849c23c82edcec066"
            && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ComponentCatalog.ReadEmbeddedBytes())).ToLowerInvariant() == componentCatalog.Sha256,
         "The embedded component catalog must be the 19-entry Core catalog, byte for byte.");
     if (Environment.GetEnvironmentVariable("DWEMER_CORE_COMPONENT_CATALOG") is { Length: > 0 } coreCatalogPath)
