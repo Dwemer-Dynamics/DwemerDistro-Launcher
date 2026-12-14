@@ -2472,7 +2472,8 @@ finally
            && MainWindowViewModel.ExclusiveDistroOperationBusyMessage.Contains("already running", StringComparison.Ordinal),
         "Compact Distro must have busy text to show on acquiring the lock, and one shared refusal line.");
 
-    var compactConfirmation = MainWindowViewModel.BuildCompactDistroConfirmation();
+    var compactConfirmation = string.Join(" ",
+        CompactDistroProgress.KeptText, CompactDistroProgress.StoppedText, CompactDistroProgress.CloseFirstText);
     Assert(compactConfirmation.Contains("mods, installed servers and components, models, voices, databases, settings, logs", StringComparison.Ordinal)
            && compactConfirmation.Contains("Hugging Face sign-in", StringComparison.Ordinal)
            && compactConfirmation.Contains("every other running WSL", StringComparison.Ordinal)

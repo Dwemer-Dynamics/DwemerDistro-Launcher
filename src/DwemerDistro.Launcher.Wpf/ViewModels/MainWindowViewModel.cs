@@ -179,6 +179,9 @@ echo "CHIM-MCP installed and enabled."
     private TcpProxyService? _lorkhanProxyService;
     private DiscoveryService? _discoveryService;
     private Process? _serverProcess;
+    // The Compact Distro run the window shows; it outlives the window, so Compact Distro reopens a hidden one.
+    private CompactDistroProgress? _compactProgress;
+    private Views.CompactDistroWindow? _compactWindow;
     private TaskCompletionSource? _serverStoppedLine;
     private string? _wslIp;
     private CancellationTokenSource? _connectionDetailsCts;
@@ -342,7 +345,9 @@ echo "CHIM-MCP installed and enabled."
         ViewApacheLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /var/log/apache2/error.log"), CanAccessDistro);
         FixWslDnsCommand = new AsyncRelayCommand(FixWslDnsAsync, () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
         DistroDoctorCommand = new RelayCommand(OpenDistroDoctorWindow, CanWriteDistro);
-        CompactDistroCommand = new AsyncRelayCommand(() => CompactDistroAsync(), () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
+        CompactDistroCommand = new AsyncRelayCommand(
+            () => CompactDistroAsync(),
+            () => _compactProgress is { IsFinished: false } || (!_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation()));
         InitializeDatabaseMaintenanceCommands();
         OpenCudaConfigCommand = new RelayCommand(() => _ = OpenCudaConfigWindowAsync(), CanWriteDistro);
         OpenApiKeysCommand = new RelayCommand(OpenApiKeysWindow, CanWriteDistro);
@@ -1245,18 +1250,7 @@ echo "CHIM-MCP installed and enabled."
                 var usedBytes = await ReadDistroUsedBytesAsync().ConfigureAwait(false);
                 if (usedBytes is null) return;
 
-                long residualBytes = 0;
-                try
-                {
-                    if (File.Exists(CompactDistroResidualPath))
-                        long.TryParse(File.ReadAllText(CompactDistroResidualPath).Trim(), out residualBytes);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Without the saved residual the estimate is only higher, never unsafe.
-                }
-
-                var reclaimableBytes = new FileInfo(vhdxPath).Length - usedBytes.Value - Math.Max(0, residualBytes);
+                var reclaimableBytes = new FileInfo(vhdxPath).Length - usedBytes.Value - ReadCompactDistroResidualBytes();
                 LauncherLogService.Startup($"Distro space check: about {FormatByteSize(Math.Max(0, reclaimableBytes))} can be reclaimed.");
                 if (reclaimableBytes < StartupCompactOfferMinimumBytes) return;
 
@@ -3615,7 +3609,59 @@ echo "CHIM-MCP installed and enabled."
         {
             CompactDistroStatusText = text;
             CompactDistroStatusColor = color;
+            if (_compactProgress is not { IsRunning: true } progress) return;
+            var step = text switch
+            {
+                CompactDistroCleaningCachesStatus => progress.CleanCaches,
+                CompactDistroFreeingSpaceStatus => progress.FreeSpace,
+                CompactDistroStoppingWslStatus => progress.StopWsl,
+                CompactDistroCompactingStatus => progress.Compact,
+                _ => null
+            };
+            if (step is not null) progress.Begin(step);
         });
+    }
+
+    /// <summary>Ends the run in the window, which opens again if it was hidden, instead of a result dialog.</summary>
+    private void FinishCompactDistro(bool succeeded, bool warning, string title, string text)
+    {
+        RunOnUi(() =>
+        {
+            if (_compactProgress is not { } progress) return;
+            progress.Finish(succeeded, warning, title, text);
+            ShowCompactDistroWindow(activate: true);
+        });
+    }
+
+    /// <summary>Shows the Compact Distro window for the current run, reopening it when it was hidden.</summary>
+    internal void ShowCompactDistroWindow(bool activate = true)
+    {
+        if (_compactProgress is null) return;
+        if (_compactWindow is { IsClosed: false } window)
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            if (activate) window.Activate();
+            return;
+        }
+        _compactWindow = Views.CompactDistroWindow.Open(_compactProgress, activate);
+    }
+
+    /// <summary>Disk-file bytes the last Compact Distro could not hand back; 0 when none were saved.</summary>
+    private static long ReadCompactDistroResidualBytes()
+    {
+        try
+        {
+            if (File.Exists(CompactDistroResidualPath) &&
+                long.TryParse(File.ReadAllText(CompactDistroResidualPath).Trim(), out var residualBytes))
+            {
+                return Math.Max(0, residualBytes);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the saved residual the estimate is only higher, never unsafe.
+        }
+        return 0;
     }
 
     private async Task FixWslDnsAsync()
@@ -4787,6 +4833,12 @@ fi
 
     private async Task CompactDistroAsync(bool alreadyConfirmed = false)
     {
+        if (_compactProgress is { IsFinished: false })
+        {
+            ShowCompactDistroWindow();
+            return;
+        }
+
         if (!CanStartExclusiveDistroOperation())
         {
             ReportExclusiveDistroOperationBusy(CompactDistroSettingName);
@@ -4806,19 +4858,21 @@ fi
             return;
         }
 
-        // Defaults to No because this stops every WSL distro on the machine. The launch-time offer
-        // already asked, so it is not asked twice.
-        var confirmed = alreadyConfirmed
-            ? MessageBoxResult.Yes
-            : MessageBox.Show(
-                BuildCompactDistroConfirmation(),
-                CompactDistroSettingName,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-
-        if (confirmed != MessageBoxResult.Yes)
+        // The window asks first, because this stops every WSL distro on the machine. The launch-time
+        // offer already asked, so it opens straight on the steps.
+        var progress = new CompactDistroProgress(NormalizeDistroVhdxPath(_wsl.GetDistroVhdxPath()), alreadyConfirmed);
+        _compactProgress = progress;
+        CompactDistroCommand.RaiseCanExecuteChanged();
+        ShowCompactDistroWindow();
+        if (!alreadyConfirmed)
         {
+            _ = EstimateCompactDistroReclaimAsync(progress);
+        }
+
+        if (!await progress.Confirmation.ConfigureAwait(true))
+        {
+            _compactProgress = null;
+            CompactDistroCommand.RaiseCanExecuteChanged();
             SetCompactDistroStatus("Canceled. Nothing was deleted or changed.", CompactDistroNeutralColor);
             AppendLog("Compact Distro canceled." + Environment.NewLine);
             return;
@@ -4829,6 +4883,7 @@ fi
         if (!await PauseAssistantForMaintenanceAsync(CompactDistroSettingName).ConfigureAwait(true))
         {
             SetCompactDistroStatus(AssistantBusyForMaintenanceMessage, CompactDistroWarningColor);
+            FinishCompactDistro(false, true, "Not started", AssistantBusyForMaintenanceMessage + " Nothing was deleted or stopped.");
             return;
         }
 
@@ -4836,14 +4891,13 @@ fi
         {
             ResumeAssistantAfterMaintenance(reconnect: true);
             SetCompactDistroStatus(ExclusiveDistroOperationBusyMessage, CompactDistroWarningColor);
-            ReportExclusiveDistroOperationBusy(CompactDistroSettingName);
+            FinishCompactDistro(false, true, "Not started", ExclusiveDistroOperationBusyMessage + " Nothing was deleted or stopped.");
             return;
         }
 
         // The row says it is working before the first WSL round trip, so an earlier run's terminal
-        // status can never be mistaken for this one's result.
+        // status can never be mistaken for this one's result. The window replaces the console popup.
         SetCompactDistroStatus(CompactDistroPreparingStatus, CompactDistroBusyColor);
-        RequestConsole();
         var endedSafely = true;
         try
         {
@@ -4853,12 +4907,10 @@ fi
                 SetCompactDistroStatus(
                     "The distro disk file could not be found. Nothing was deleted or stopped.",
                     CompactDistroErrorColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, false, "Disk file not found",
                     "The launcher could not safely locate the distro's disk file. Nothing was deleted or stopped.\n\n" +
-                    "Restart Windows and try again. If the problem continues, run Update Distro in Settings > First-Time Setup first.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                    "Restart Windows and try again. If the problem continues, run Update Distro in Settings > First-Time Setup first.");
                 return;
             }
 
@@ -4873,12 +4925,10 @@ fi
             if (!cleanupProbe.Succeeded)
             {
                 SetCompactDistroStatus("Run Update Distro in Settings > First-Time Setup, then run Compact Distro again.", CompactDistroWarningColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, true, "Update DwemerDistro first",
                     "This installation does not have the safe storage cleanup tool yet.\n\n" +
-                    "Run Update Distro in Settings > First-Time Setup, then run Compact Distro again. Nothing was deleted or stopped.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "Run Update Distro in Settings > First-Time Setup, then run Compact Distro again. Nothing was deleted or stopped.");
                 return;
             }
 
@@ -4900,18 +4950,20 @@ fi
                         ? "A component installer is still running. Wait for it to finish and try again."
                         : "Safe cache cleanup could not finish. Nothing was stopped or compacted.",
                     installerActive ? CompactDistroWarningColor : CompactDistroErrorColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, installerActive,
+                    installerActive ? "A component installer is running" : "Cache cleanup could not finish",
                     installerActive
-                        ? "A component installer is still running. Wait for it to finish, then run Compact Distro again.\n\nNothing was stopped or compacted."
-                        : $"Safe cache cleanup could not finish.\n\n{cleanupError}\n\nNothing was stopped or compacted.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    installerActive ? MessageBoxImage.Warning : MessageBoxImage.Error);
+                        ? "Wait for it to finish, then run Compact Distro again.\n\nNothing was stopped or compacted."
+                        : $"{cleanupError}\n\nNothing was stopped or compacted.");
                 return;
             }
 
             var usedBytesAfterCleanup = await ReadDistroUsedBytesAsync().ConfigureAwait(true);
             var cleanedBytes = CalculateReclaimedBytes(usedBytesBeforeCleanup, usedBytesAfterCleanup);
+            RunOnUi(() => progress.CleanCaches.Detail = cleanedBytes is > 0
+                ? $"Removed {FormatByteSize(cleanedBytes.Value)}."
+                : "No caches to remove.");
 
             SetCompactDistroStatus(CompactDistroFreeingSpaceStatus, CompactDistroBusyColor);
             AppendLog("Marking unused distro space as free..." + Environment.NewLine);
@@ -4923,12 +4975,10 @@ fi
                 SetCompactDistroStatus(
                     "Installer caches were removed, but the freed space could not be prepared for Windows. The server is still running if it was running before.",
                     CompactDistroWarningColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, true, "Freed space could not be prepared",
                     $"Installer caches were removed, but the freed space could not be prepared for Windows.\n\n{trimError}\n\n" +
-                    "The server and WSL were not stopped. Run Compact Distro again after resolving the error.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "The server and WSL were not stopped. Run Compact Distro again after resolving the error.");
                 return;
             }
 
@@ -4947,12 +4997,10 @@ fi
                 SetCompactDistroStatus(
                     "Installer caches were removed, but the distro disk could not be verified for Windows compaction. The server is stopped.",
                     CompactDistroWarningColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, true, "Disk file could not be verified",
                     "Installer caches were removed and the space was freed inside the distro, but the disk file could not be safely verified after WSL stopped. No Windows compaction was attempted.\n\n" +
-                    "Start the server again when you're ready.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "Start the server again when you're ready.");
                 return;
             }
 
@@ -4968,12 +5016,10 @@ fi
                 SetCompactDistroStatus(
                     "Installer caches were removed, but the distro reopened before Windows could compact it. Run Compact Distro again.",
                     CompactDistroWarningColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, true, "The distro started again",
                     "Installer caches were removed and the space was freed inside the distro, but the distro reopened before Windows compaction could start. No compaction was attempted.\n\n" +
-                    $"Close any open \\\\wsl.localhost\\{LauncherConstants.DistroName} Explorer windows and run Compact Distro again.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    $"Close any open \\\\wsl.localhost\\{LauncherConstants.DistroName} Explorer windows and run Compact Distro again.");
                 return;
             }
 
@@ -4990,14 +5036,13 @@ fi
                         ? "Stopped at the Windows administrator prompt. Space was freed inside the distro but not handed back to Windows. The server is stopped."
                         : "Space was freed inside the distro, but Windows could not reclaim it. The server is stopped.",
                     elevationDeclined ? CompactDistroWarningColor : CompactDistroErrorColor);
-                MessageBox.Show(
+                FinishCompactDistro(
+                    false, elevationDeclined,
+                    elevationDeclined ? "Administrator prompt not approved" : "Windows could not reclaim the space",
                     (elevationDeclined
-                        ? "The administrator prompt was not approved, so the freed space was not handed back to Windows."
+                        ? "The freed space was not handed back to Windows."
                         : "Windows could not reclaim the freed space.") +
-                    $"\n\nSpace was still freed inside the distro.\n\n{compactError}\n\nStart the server again when you're ready.",
-                    CompactDistroSettingName,
-                    MessageBoxButton.OK,
-                    elevationDeclined ? MessageBoxImage.Warning : MessageBoxImage.Error);
+                    $"\n\nSpace was still freed inside the distro.\n\n{compactError}\n\nStart the server again when you're ready.");
                 return;
             }
 
@@ -5020,11 +5065,7 @@ fi
             }
 
             SetCompactDistroStatus($"Done. {summary} The server is stopped.", CompactDistroSuccessColor);
-            MessageBox.Show(
-                $"Compact Distro finished.\n\n{summary}\n\nStart the server again when you're ready.",
-                CompactDistroSettingName,
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            FinishCompactDistro(true, false, "Compact Distro finished", $"{summary}\n\nStart the server again when you're ready.");
         }
         catch (Exception ex)
         {
@@ -5037,20 +5078,19 @@ fi
                         ? "Could not finish. The server may be stopped. Open the console for details."
                         : "Could not finish. The server and WSL were not stopped.",
                 CompactDistroErrorColor);
-            MessageBox.Show(
-                $"Compact Distro could not finish.\n\n{ex.Message}\n\n" +
+            FinishCompactDistro(
+                false, false, "Compact Distro could not finish",
+                $"{ex.Message}\n\n" +
                 (serverWasStopped
                     ? "The server is stopped. Start it again when you're ready."
                     : serverStopWasAttempted
                         ? "The server may be stopped. Check it before playing."
-                        : "The server and WSL were not stopped."),
-                CompactDistroSettingName,
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                        : "The server and WSL were not stopped."));
         }
         finally
         {
             SetExclusiveDistroOperationInProgress(false);
+            RunOnUi(() => CompactDistroCommand.RaiseCanExecuteChanged());
             // Passive checks were held off for the whole run. Restarting the timer lets an unknown
             // status be re-read on its own schedule instead of forcing the distro back open here.
             QueueServerStatusRefresh();
@@ -5058,18 +5098,26 @@ fi
         }
     }
 
-    internal static string BuildCompactDistroConfirmation()
+    /// <summary>
+    /// Fills the confirm panel's "Can come back" with the startup offer's estimate: the disk file, less the files in
+    /// it, less what the last compaction could not hand back.
+    /// </summary>
+    private async Task EstimateCompactDistroReclaimAsync(CompactDistroProgress progress)
     {
-        return "Compact Distro frees up Windows disk space in three steps:\n\n" +
-               "1. Delete installer caches the launcher can download again.\n" +
-               "2. Release that space inside the distro.\n" +
-               "3. Hand it back to Windows.\n\n" +
-               "Your mods, installed servers and components, models, voices, databases, settings, logs, " +
-               "and Hugging Face sign-in are kept.\n\n" +
-               $"Before it starts, the {LauncherConstants.DistroName} server and every other running WSL " +
-               "distribution are stopped, and Windows asks you to approve an administrator prompt. " +
-               $"Close any open \\\\wsl.localhost\\{LauncherConstants.DistroName} Explorer windows first.\n\n" +
-               "This can take a few minutes, and the server stays stopped when it finishes.\n\nContinue?";
+        string text;
+        try
+        {
+            var usedBytes = await ReadDistroUsedBytesAsync().ConfigureAwait(false);
+            text = progress.DiskPath is { } path && usedBytes is not null && File.Exists(path)
+                ? "About " + FormatByteSize(Math.Max(0, new FileInfo(path).Length - usedBytes.Value - ReadCompactDistroResidualBytes()))
+                : "Unknown until it runs";
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Compact Distro estimate failed: {ex.GetType().Name}");
+            text = "Unknown until it runs";
+        }
+        RunOnUi(() => progress.ReclaimableText = text);
     }
 
     private async Task PrepareDistroForSafeCompactionAsync()
@@ -5103,6 +5151,7 @@ fi
         }
 
         AppendLog("Shutting down WSL..." + Environment.NewLine);
+        SampleWslClientsForCompaction();
         var shutdownResult = await _wsl.ShutdownAsync(text => AppendLog(text)).ConfigureAwait(true);
         if (!shutdownResult.Succeeded)
         {
@@ -5127,14 +5176,23 @@ fi
                 }
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            // wsl.exe calls are short, so the 3 s wait is sampled each second to catch the program behind them.
+            for (var second = 0; second < 3; second++)
+            {
+                SampleWslClientsForCompaction();
+                await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
         }
 
         if (await _wsl.DistroRunningAsync().ConfigureAwait(false))
         {
+            SampleWslClientsForCompaction();
+            var seen = _compactProgress?.WslClientsSeen.ToList() ?? [];
             throw new InvalidOperationException(
                 $"{LauncherConstants.DistroName} kept starting again, so Windows compaction was not attempted. " +
-                "Another program is using WSL. Close any WSL terminals, editors or \\\\wsl.localhost Explorer windows, then run Compact Distro again.");
+                (seen.Count > 0
+                    ? $"These programs were running wsl.exe: {string.Join("; ", seen)}. Close them, then run Compact Distro again."
+                    : "Another program is using WSL. Close any WSL terminals, editors or \\\\wsl.localhost Explorer windows, then run Compact Distro again."));
         }
 
         _serverProcess = null;
@@ -5144,6 +5202,23 @@ fi
             IsServerRunning = false;
             IsServerStarting = false;
             StartButtonText = "Start Server";
+        });
+    }
+
+    /// <summary>Adds the programs running wsl.exe now to the Compact Distro window and the stop step.</summary>
+    private void SampleWslClientsForCompaction()
+    {
+        var clients = WslActivityProbe.FindWslClients().Select(client => client.Describe()).ToList();
+        if (clients.Count == 0) return;
+        foreach (var client in clients) AppendLog($"Program using WSL: {client}{Environment.NewLine}", "yellow");
+        RunOnUi(() =>
+        {
+            if (_compactProgress is not { } progress) return;
+            progress.ReportWslClients(clients);
+            var count = progress.WslClientsSeen.Count;
+            progress.StopWsl.Detail = count == 1
+                ? "Another program used WSL while it was stopping."
+                : $"{count} other programs used WSL while it was stopping.";
         });
     }
 
@@ -7374,6 +7449,11 @@ fi
         if (string.IsNullOrEmpty(sanitized))
         {
             return;
+        }
+
+        if (_compactProgress is { IsRunning: true } compactProgress)
+        {
+            RunOnUi(() => compactProgress.ReportActivity(text));
         }
 
         _pendingConsoleOutput.Enqueue(sanitized);

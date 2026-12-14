@@ -190,6 +190,8 @@ public partial class MainWindow : Window
         if (_viewModel.IsCriticalMaintenanceInProgress)
         {
             e.Cancel = true;
+            // Compact Distro has its own window: bring it back so the player sees where it is.
+            _viewModel.ShowCompactDistroWindow();
             MessageBox.Show(
                 "Compact Distro or another critical distro operation is still running. Wait for it to finish before closing the launcher.",
                 "Dwemer Distro",
