@@ -1249,6 +1249,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 description: "Recommended Pocket-TTS runtime for NVIDIA GPUs.",
                 primaryCommand: CreateInstallCommand("audiocpp"),
                 supportsNvidiaCuda: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("audiocpp"),
                 artwork: "component-pocket-tts.png",
                 port: 8086),
             CreateItem(
@@ -1267,6 +1269,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 description: "Very powerful TTS.",
                 primaryCommand: CreateInstallCommand("higgs"),
                 supportsNvidiaCuda: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("higgs"),
                 artwork: "component-higgs.png",
                 details:
                 [
@@ -1365,6 +1369,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                     try { await new LmStudioService(_wsl).OpenManagerAsync(); }
                     catch (Exception error) { System.Windows.MessageBox.Show(error.Message, "LLM Studio"); }
                 }),
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("lmstudio"),
                 artwork: "component-lmstudio.png",
                 port: 1234),
             CreateItem(
@@ -1373,6 +1379,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 description: "Install the NVIDIA CUDA stack used by GPU-backed services. Run this first on NVIDIA systems.",
                 primaryCommand: CreateInstallCommand("cuda"),
                 supportsNvidiaCuda: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("cuda"),
                 artwork: "nvidia.png"),
             CreateItem(
                 key: "dotnet",
@@ -1381,6 +1389,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("dotnet"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("dotnet"),
                 artwork: "component-dotnet.png"),
             CreateItem(
                 key: "minime",
