@@ -635,6 +635,17 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
 
             if (exitCode == 0)
             {
+                // A managed component's new mode may need a different environment; Core relinks or rebuilds it.
+                if (!await _mainWindowViewModel.ApplyManagedConfigurationAsync(definition.Key).ConfigureAwait(true))
+                {
+                    var updateFailure = $"{definition.Title} was configured, but its update for the new mode failed. Install it again to retry.";
+                    ConfigurableComponentsStatusText = updateFailure;
+                    _mainWindowViewModel.ReportComponentMessage(updateFailure, isError: true);
+                    await RefreshInstalledStatesAsync().ConfigureAwait(true);
+                    return;
+                }
+
+                await RefreshInstalledStatesAsync().ConfigureAwait(true);
                 _mainWindowViewModel.ReportComponentMessage($"{definition.Title} configuration finished.");
                 await SyncPocketTtsConnectorsAsync(definition.Key).ConfigureAwait(true);
                 return;
@@ -1246,6 +1257,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 description: "Python Pocket-TTS runtime for AMD or CPU-only systems.",
                 primaryCommand: CreateInstallCommand("pockettts"),
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("pockettts"),
                 artwork: "component-pocket-tts.png",
                 port: 8024),
             CreateItem(
@@ -1268,6 +1281,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("chatterbox"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("chatterbox"),
                 artwork: "component-chatterbox.png",
                 port: 8023),
             CreateItem(
@@ -1278,6 +1293,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 supportsNvidiaCuda: true,
                 secondaryActionText: "View Logs",
                 secondaryActionCommand: _mainWindowViewModel.ViewOmniVoiceLogsCommand,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("omnivoice"),
                 artwork: "component-omnivoice.png",
                 port: 8021),
             CreateItem(
@@ -1298,6 +1315,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("pipertts"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("pipertts"),
                 secondaryActionText: "Open Piper Voice Folder",
                 secondaryActionCommand: _mainWindowViewModel.OpenPiperVoicesFolderCommand,
                 artwork: "component-piper.png",
