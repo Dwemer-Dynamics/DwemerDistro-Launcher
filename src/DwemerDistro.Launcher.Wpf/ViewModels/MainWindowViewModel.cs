@@ -6395,7 +6395,17 @@ fi
     public async Task<bool> InstallComponentAsync(string componentKey)
     {
         var definition = GetComponentInstallDefinition(componentKey);
-        if (await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
+        var route = await DistroSetupService.GetComponentInstallRouteAsync(_wsl, componentKey).ConfigureAwait(true);
+        if (route == DistroSetupService.ComponentInstallRoute.Unknown)
+        {
+            MessageBox.Show(
+                $"Could not check how to install {definition.DisplayName}: the distro did not answer. Start DwemerDistro and try again.",
+                "Install Component",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+        if (route == DistroSetupService.ComponentInstallRoute.Managed)
         {
             definition = ManagedComponentInstallDefinition(componentKey, definition.DisplayName);
         }
@@ -6783,6 +6793,28 @@ fi
         }
     }
 
+    // The data folders a managed uninstall keeps ("voices, reports"), or empty when it keeps none. A Core without the
+    // keeps command still asks the earlier general question.
+    private async Task<string> ManagedUninstallKeepsAsync(string componentKey)
+    {
+        try
+        {
+            var result = await _wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser, ["/usr/local/bin/ddistro_component", "keeps", componentKey])
+                .ConfigureAwait(true);
+            if (result.ExitCode == 0)
+            {
+                var folders = result.StandardOutput.Trim();
+                return folders.Length == 0 ? string.Empty : $"its saved data ({folders})";
+            }
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Component uninstall check failed for {componentKey}: {ex.GetType().Name}");
+        }
+        return "saved data such as voice samples";
+    }
+
     // What Core's uninstall keeps with --keep-data for this component, or empty when it keeps nothing.
     private async Task<string> CoreUninstallKeepsAsync(string componentKey)
     {
@@ -6911,9 +6943,12 @@ fi
             return false;
         }
 
-        // Only ask when uninstall can keep something a later install reuses.
-        var keeps = managed ? "saved data such as voice samples" : await CoreUninstallKeepsAsync(componentKey).ConfigureAwait(true);
-        var keepData = keeps.Length > 0 && MessageBox.Show(
+        // Only ask when uninstall can keep something a later install reuses, and name what it keeps.
+        var keeps = managed
+            ? await ManagedUninstallKeepsAsync(componentKey).ConfigureAwait(true)
+            : await CoreUninstallKeepsAsync(componentKey).ConfigureAwait(true);
+        var askedKeepData = keeps.Length > 0;
+        var keepData = askedKeepData && MessageBox.Show(
             $"Keep {keeps}, so a later install can reuse it?",
             "Uninstall Component",
             MessageBoxButton.YesNo,
@@ -6934,7 +6969,8 @@ fi
             List<string> arguments = managed
                 ? ["/usr/local/bin/ddistro_component", "uninstall", componentKey]
                 : [CoreUninstallPath, componentKey];
-            if (managed && !keepData)
+            // Without a question Core keeps its default (the component's data folders), so nothing is lost unasked.
+            if (managed && askedKeepData && !keepData)
             {
                 arguments.Add("--remove-data");
             }
@@ -7047,7 +7083,11 @@ fi
                     POCKETTTS_FRESH=1
                 fi
                 if [ ! -d pocket-tts/.git ]; then
-                    rm -rf pocket-tts
+                    # A folder that is not a Git checkout may hold the data an uninstall kept: only an empty one is replaced.
+                    if [ -e pocket-tts ] && ! rmdir pocket-tts 2>/dev/null; then
+                        echo "/home/dwemer/pocket-tts holds files but is not a Git checkout. Update DwemerDistro, then install again."
+                        exit 24
+                    fi
                     git clone --depth 1 https://github.com/Dwemer-Dynamics/pocket-tts pocket-tts
                 else
                     git -C pocket-tts pull --ff-only
@@ -7114,7 +7154,11 @@ fi
                 """
                 cd /home/dwemer
                 if [ ! -d omnivoice-tts/.git ]; then
-                    rm -rf omnivoice-tts
+                    # A folder that is not a Git checkout may hold the data an uninstall kept: only an empty one is replaced.
+                    if [ -e omnivoice-tts ] && ! rmdir omnivoice-tts 2>/dev/null; then
+                        echo "/home/dwemer/omnivoice-tts holds files but is not a Git checkout. Update DwemerDistro, then install again."
+                        exit 24
+                    fi
                     git clone --depth 1 https://github.com/Dwemer-Dynamics/omnivoice-tts omnivoice-tts
                 fi
                 /home/dwemer/omnivoice-tts/ddistro_install.sh

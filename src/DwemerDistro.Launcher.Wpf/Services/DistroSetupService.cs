@@ -130,7 +130,11 @@ if [ ! -d /home/dwemer/pocket-tts/venv ]; then
 fi
 
 if [ ! -d /home/dwemer/pocket-tts/.git ]; then
-    rm -rf /home/dwemer/pocket-tts
+    # A folder that is not a Git checkout may hold the data an uninstall kept: only an empty one is replaced.
+    if [ -e /home/dwemer/pocket-tts ] && ! rmdir /home/dwemer/pocket-tts 2>/dev/null; then
+        echo "/home/dwemer/pocket-tts holds files but is not a Git checkout. Update DwemerDistro, then install again."
+        exit 24
+    fi
     git clone --depth 1 https://github.com/Dwemer-Dynamics/pocket-tts /home/dwemer/pocket-tts
 else
     git -C /home/dwemer/pocket-tts pull --ff-only
@@ -820,24 +824,66 @@ PY
         }
     }
 
-    // Core 1.0.19+ installs some components itself from pinned, locked manifests; older Cores keep the inline command.
-    private async Task<SetupComponent> PreferManagedInstallAsync(SetupComponent component, CancellationToken cancellationToken)
+    /// <summary>
+    /// How a component installs: through Core's ddistro_component (Managed), through the launcher's own script on a
+    /// Core that does not manage it (Legacy), or Unknown when the distro did not answer. Unknown never falls back to
+    /// the launcher's script, which replaces a folder that is not a Git checkout and so could delete kept data.
+    /// </summary>
+    internal enum ComponentInstallRoute
+    {
+        Managed,
+        Legacy,
+        Unknown
+    }
+
+    internal static async Task<ComponentInstallRoute> GetComponentInstallRouteAsync(
+        WslService wsl, string componentKey, CancellationToken cancellationToken = default)
     {
         try
         {
-            var supported = await wsl.RunDistroAsUserAsync(
+            var result = await wsl.RunDistroAsUserAsync(
                     LauncherConstants.DistroUser,
-                    ["/usr/local/bin/ddistro_component", "supports", component.Key],
+                    ["/bin/sh", "-c",
+                     "if [ ! -x /usr/local/bin/ddistro_component ]; then echo route=legacy; " +
+                     "elif /usr/local/bin/ddistro_component supports \"$1\"; then echo route=managed; else echo route=legacy; fi",
+                     "sh", componentKey],
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            if (supported.ExitCode != 0)
+            if (result.StandardOutput.Contains("route=managed", StringComparison.Ordinal))
             {
-                return component;
+                return ComponentInstallRoute.Managed;
+            }
+            if (result.StandardOutput.Contains("route=legacy", StringComparison.Ordinal))
+            {
+                return ComponentInstallRoute.Legacy;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            LauncherLogService.Operation($"Component install route check failed for {componentKey}: {ex.GetType().Name}");
+        }
+        return ComponentInstallRoute.Unknown;
+    }
+
+    // Core 1.0.19+ installs some components itself from pinned, locked manifests; older Cores keep the inline command.
+    private async Task<SetupComponent> PreferManagedInstallAsync(SetupComponent component, CancellationToken cancellationToken)
+    {
+        var route = await GetComponentInstallRouteAsync(wsl, component.Key, cancellationToken).ConfigureAwait(false);
+        if (route == ComponentInstallRoute.Legacy)
+        {
             return component;
+        }
+        if (route == ComponentInstallRoute.Unknown)
+        {
+            // Fail this step visibly rather than guess; the usual install-failure reporting explains it.
+            return component with
+            {
+                InstallArguments =
+                [
+                    "-d", LauncherConstants.DistroName, "-u", "root", "--", "bash", "-lc",
+                    $"echo 'Could not check how to install {component.Key}: the distro did not answer. Run setup again.'; exit 25"
+                ]
+            };
         }
 
         var key = component.Key;
