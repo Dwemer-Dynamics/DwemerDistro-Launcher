@@ -6880,8 +6880,8 @@ fi
     public async Task<bool> UninstallComponentAsync(string componentKey)
     {
         var displayName = GetComponentInstallDefinition(componentKey).DisplayName;
-        // Managed components uninstall through ddistro_component; the others (Higgs, audio.cpp, LM Studio, .NET,
-        // CUDA) through Core's fixed per-component recipes in ddistro_uninstall_component.
+        // Managed components uninstall through ddistro_component; the others (Higgs, audio.cpp, .NET, CUDA) through
+        // Core's fixed per-component recipes in ddistro_uninstall_component. LM Studio is part of DwemerDistro.
         var managed = await IsManagedComponentAsync(componentKey).ConfigureAwait(true);
         if (!managed && !await CoreUninstallsAsync(componentKey).ConfigureAwait(true))
         {
