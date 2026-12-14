@@ -611,8 +611,8 @@ finally
 
     // The shared component catalog: an embedded byte-identical copy of Core's file, validated with Core's grammar.
     var componentCatalog = ComponentCatalog.Embedded;
-    Assert(componentCatalog.Entries.Count == 19 && componentCatalog.CatalogVersion == "2026.12.01-1"
-           && componentCatalog.Sha256 == "19177f2c719e98fbac0371790963251e942c30d83220a2e8d9c71af4a0de4682"
+    Assert(componentCatalog.Entries.Count == 19 && componentCatalog.CatalogVersion == "2026.12.14-1"
+           && componentCatalog.Sha256 == "b6faa99515af0487af777a185b3c0330c7030d848bfa8121ef38066826ba308e"
            && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ComponentCatalog.ReadEmbeddedBytes())).ToLowerInvariant() == componentCatalog.Sha256,
         "The embedded component catalog must be the 19-entry Core catalog, byte for byte.");
     if (Environment.GetEnvironmentVariable("DWEMER_CORE_COMPONENT_CATALOG") is { Length: > 0 } coreCatalogPath)
@@ -637,7 +637,7 @@ finally
         "Every install, configure and Quickstart key must be a catalog id, every install switch key must be in the catalog, and older Core ids must be aliases.");
     var catalogProbe = InstallComponentsWindowViewModel.BuildCatalogProbeScript(componentCatalog);
     Assert(componentCatalog.Entries.All(entry => catalogProbe.Contains($"    '{entry.Id}': (('", StringComparison.Ordinal))
-           && catalogProbe.Contains("('glob', '/home/dwemer/python-piper/lib/python*/site-packages/piper/const.py')", StringComparison.Ordinal)
+           && catalogProbe.Contains("('glob', '/home/dwemer/python-piper/lib/python*/site-packages/piper/__init__.py')", StringComparison.Ordinal)
            && catalogProbe.Contains("('which', 'nvcc')", StringComparison.Ordinal) && catalogProbe.Contains("unsafe_redirect", StringComparison.Ordinal)
            && !catalogProbe.Contains('$') && !catalogProbe.Contains('\\') && !catalogProbe.Contains("shutil.which") && !catalogProbe.Contains("eval(")
            && !catalogProbe.Contains("subprocess") && !catalogProbe.Contains("open("),

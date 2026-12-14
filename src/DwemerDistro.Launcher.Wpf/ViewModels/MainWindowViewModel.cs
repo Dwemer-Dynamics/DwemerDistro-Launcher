@@ -6903,7 +6903,7 @@ fi
                 "pipertts",
                 "Piper-TTS",
                 "/home/dwemer/piper/ddistro_install.sh",
-                "find /home/dwemer/python-piper/lib -path '*/site-packages/piper/const.py' -print -quit 2>/dev/null | grep -q ."),
+                "find /home/dwemer/python-piper/lib -path '*/site-packages/piper/__init__.py' -print -quit 2>/dev/null | grep -q ."),
             "mimic3" => new(
                 "mimic3",
                 "Mimic3",
