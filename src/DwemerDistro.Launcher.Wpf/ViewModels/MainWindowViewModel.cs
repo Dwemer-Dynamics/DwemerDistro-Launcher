@@ -6764,20 +6764,71 @@ fi
         }
     }
 
+    // True when ddistro_component installed this component, so its updates go through Core.
+    private async Task<bool> IsInstalledByCoreAsync(string componentKey)
+    {
+        try
+        {
+            var result = await _wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser,
+                    ["/usr/local/bin/ddistro_component", "managed", componentKey])
+                .ConfigureAwait(true);
+            return result.ExitCode == 0;
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Component lifecycle check failed for {componentKey}: {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// After conf.sh changes a Core-managed component's mode, update it so its environment matches the new mode.
+    /// Returns true when the component is not managed or the update succeeded.
+    /// </summary>
+    public async Task<bool> ApplyManagedConfigurationAsync(string componentKey)
+    {
+        if (!await IsInstalledByCoreAsync(componentKey).ConfigureAwait(true))
+        {
+            return true;
+        }
+
+        return await InstallComponentAsync(componentKey).ConfigureAwait(true);
+    }
+
     // Installs a fresh component, or updates a managed one at its current mode, through ddistro_component.
     private static ComponentInstallDefinition ManagedComponentInstallDefinition(string componentKey, string displayName)
     {
+        // Chatterbox and Python Pocket-TTS download their models from Hugging Face when the service starts.
+        var tokenCheck = componentKey is "chatterbox" or "pockettts"
+            ? $"""
+              if [ ! -s /home/dwemer/.cache/huggingface/token ]; then
+                  echo "Hugging Face token is required for {displayName}. Save it in Quickstart and retry."
+                  exit 22
+              fi
+
+              """
+            : string.Empty;
+        // Only one Pocket-TTS runtime starts at a time; an enabled Python Pocket-TTS turns audio.cpp off.
+        var afterInstall = componentKey == "pockettts"
+            ? """
+              if [ "$status" -eq 0 ] && [ -e /home/dwemer/pocket-tts/start.sh ]; then
+                  rm -f /home/dwemer/audio.cpp/start.sh
+              fi
+
+              """
+            : string.Empty;
         return new ComponentInstallDefinition(
             componentKey,
             displayName,
             $"""
-            if /usr/local/bin/ddistro_component managed {componentKey}; then
+            {tokenCheck}if /usr/local/bin/ddistro_component managed {componentKey}; then
                 /usr/local/bin/ddistro_component update {componentKey}
             else
                 /usr/local/bin/ddistro_component install {componentKey}
             fi
             status=$?
-            # The shared wrapper accepts Ctrl+C (130) for foreground installers; a cancelled managed install failed.
+            {afterInstall}# The shared wrapper accepts Ctrl+C (130) for foreground installers; a cancelled managed install failed.
             if [ "$status" -eq 130 ]; then
                 exit 1
             fi
