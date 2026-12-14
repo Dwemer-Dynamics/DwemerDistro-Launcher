@@ -5104,20 +5104,20 @@ fi
     /// </summary>
     private async Task EstimateCompactDistroReclaimAsync(CompactDistroProgress progress)
     {
-        string text;
+        string? size = null;
         try
         {
             var usedBytes = await ReadDistroUsedBytesAsync().ConfigureAwait(false);
-            text = progress.DiskPath is { } path && usedBytes is not null && File.Exists(path)
-                ? "About " + FormatByteSize(Math.Max(0, new FileInfo(path).Length - usedBytes.Value - ReadCompactDistroResidualBytes()))
-                : "Unknown until it runs";
+            if (progress.DiskPath is { } path && usedBytes is not null && File.Exists(path))
+            {
+                size = FormatByteSize(Math.Max(0, new FileInfo(path).Length - usedBytes.Value - ReadCompactDistroResidualBytes()));
+            }
         }
         catch (Exception ex)
         {
             LauncherLogService.Operation($"Compact Distro estimate failed: {ex.GetType().Name}");
-            text = "Unknown until it runs";
         }
-        RunOnUi(() => progress.ReclaimableText = text);
+        RunOnUi(() => progress.SetEstimate(size));
     }
 
     private async Task PrepareDistroForSafeCompactionAsync()

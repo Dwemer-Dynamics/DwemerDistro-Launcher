@@ -16,13 +16,12 @@ internal enum CompactStepState
 }
 
 /// <summary>One line of the Compact Distro checklist.</summary>
-internal sealed class CompactDistroStep(string title, string description) : ObservableObject
+internal sealed class CompactDistroStep(string title) : ObservableObject
 {
     private CompactStepState _state;
     private string _detail = string.Empty;
 
     public string Title { get; } = title;
-    public string Description { get; } = description;
 
     public CompactStepState State
     {
@@ -90,15 +89,14 @@ internal sealed class CompactDistroProgress : ObservableObject
     private static readonly Brush PillWarning = Frozen("#7A5A1E");
     private static readonly Brush PillError = Frozen("#7A2828");
 
-    // The confirm panel's three answers: what is kept, what stops, and what to close first.
+    // The confirm panel's three lines: what is kept, what stops, and what to close first.
     internal const string KeptText =
-        "Your mods, installed servers and components, models, voices, databases, settings, logs and Hugging Face sign-in.";
+        "Keeps your mods, installed servers and components, models, voices, databases, settings, logs and Hugging Face sign-in.";
     internal const string StoppedText =
-        "The DwemerDistro server and every other running WSL distribution, and the server stays stopped when it " +
-        "finishes. Windows also asks you to approve an administrator prompt.";
+        "Stops the server and every other running WSL distribution, and asks for an administrator prompt. " +
+        "The server stays stopped afterwards.";
     internal const string CloseFirstText =
-        "WSL terminals, editors connected to WSL, \\\\wsl.localhost Explorer windows, and tools or scripts that call " +
-        "wsl.exe. Anything that starts WSL again stops the compaction.";
+        "Close WSL terminals, editors and \\\\wsl.localhost windows first.";
 
     private readonly TaskCompletionSource<bool> _confirmation = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<string> _wslClientsSeen = new(StringComparer.OrdinalIgnoreCase);
@@ -110,7 +108,8 @@ internal sealed class CompactDistroProgress : ObservableObject
     private string _statusText = "Ready";
     private Brush _statusBrush = PillNeutral;
     private string _diskSizeText = "Checking...";
-    private string _reclaimableText = "Checking...";
+    private string? _estimate;
+    private bool _estimateDone;
     private string _activityText = string.Empty;
     private string _heartbeatText = string.Empty;
     private string _wslClientsText = string.Empty;
@@ -121,18 +120,10 @@ internal sealed class CompactDistroProgress : ObservableObject
     internal CompactDistroProgress(string? diskPath, bool confirmed)
     {
         DiskPath = diskPath;
-        CleanCaches = new CompactDistroStep(
-            "Delete installer caches",
-            "Downloads the launcher can fetch again. Mods, models, voices, databases and settings are kept.");
-        FreeSpace = new CompactDistroStep(
-            "Free the unused space inside the distro",
-            "Marks deleted files' space as free so Windows can take it back.");
-        StopWsl = new CompactDistroStep(
-            "Stop the server and WSL",
-            "Stops every running WSL distribution. Programs that use WSL must stay closed until the end.");
-        Compact = new CompactDistroStep(
-            "Hand the space back to Windows",
-            "Windows shrinks the disk file. Approve the administrator prompt; this step shows no percentage.");
+        CleanCaches = new CompactDistroStep("Delete installer caches");
+        FreeSpace = new CompactDistroStep("Free unused space");
+        StopWsl = new CompactDistroStep("Stop the server and WSL");
+        Compact = new CompactDistroStep("Shrink the disk file (approve the admin prompt)");
         Steps = [CleanCaches, FreeSpace, StopWsl, Compact];
         if (confirmed) Start();
         else
@@ -177,26 +168,49 @@ internal sealed class CompactDistroProgress : ObservableObject
     public bool ShowsSteps => IsRunning || IsFinished;
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
     public Brush StatusBrush { get => _statusBrush; private set => SetProperty(ref _statusBrush, value); }
-    public string DiskSizeText { get => _diskSizeText; private set => SetProperty(ref _diskSizeText, value); }
-    public string ReclaimableText { get => _reclaimableText; set => SetProperty(ref _reclaimableText, value); }
+    public string DiskSizeText
+    {
+        get => _diskSizeText;
+        private set
+        {
+            if (SetProperty(ref _diskSizeText, value)) OnPropertyChanged(nameof(ReclaimSummary));
+        }
+    }
+
+    /// <summary>The confirm panel's headline: the estimate once it is in, the disk size until then.</summary>
+    public string ReclaimSummary => _estimateDone switch
+    {
+        false => $"The disk file is {DiskSizeText}. Checking how much can be freed...",
+        true when _estimate is null => $"The disk file is {DiskSizeText}. How much is freed shows when it finishes.",
+        _ => $"Frees about {_estimate} of the {DiskSizeText} disk file."
+    };
+
+    /// <summary>The startup offer's estimate, formatted, or null when it could not be read.</summary>
+    internal void SetEstimate(string? size)
+    {
+        _estimate = size;
+        _estimateDone = true;
+        OnPropertyChanged(nameof(ReclaimSummary));
+    }
     public string ActivityText
     {
         get => _activityText;
         private set
         {
-            if (SetProperty(ref _activityText, value)) OnPropertyChanged(nameof(HasActivity));
+            if (SetProperty(ref _activityText, value)) OnPropertyChanged(nameof(LiveText));
         }
     }
-    public bool HasActivity => ActivityText.Length > 0 && IsRunning;
     public string HeartbeatText
     {
         get => _heartbeatText;
         private set
         {
-            if (SetProperty(ref _heartbeatText, value)) OnPropertyChanged(nameof(HasHeartbeat));
+            if (SetProperty(ref _heartbeatText, value)) OnPropertyChanged(nameof(LiveText));
         }
     }
-    public bool HasHeartbeat => HeartbeatText.Length > 0;
+
+    /// <summary>The one live line under the bar: the disk heartbeat while Windows compacts, else the latest output.</summary>
+    public string LiveText => HeartbeatText.Length > 0 ? HeartbeatText : ActivityText;
     public string WslClientsText
     {
         get => _wslClientsText;
@@ -336,7 +350,6 @@ internal sealed class CompactDistroProgress : ObservableObject
         IsFinished = true;
         IsConfirming = false;
         HeartbeatText = string.Empty;
-        OnPropertyChanged(nameof(HasActivity));
         RefreshDiskSize();
         ResultTitle = title;
         ResultText = text;

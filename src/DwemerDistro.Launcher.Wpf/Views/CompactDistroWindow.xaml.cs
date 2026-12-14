@@ -53,6 +53,7 @@ public partial class CompactDistroWindow : Window
     private void Tick()
     {
         ElapsedTextBlock.Text = _progress.ElapsedText;
+        TookTextBlock.Text = _progress.ElapsedText;
         _progress.RefreshHeartbeat();
         // Every 2 s while it asks: the snapshot is cheap, and a program that starts WSL shows up before Start.
         if (_progress.IsConfirming && _ticks++ % 2 == 0)
