@@ -6835,7 +6835,10 @@ fi
             exit "$status"
             """,
             $"/usr/local/bin/ddistro_component status {componentKey} | grep -q '\"state\": \"ready\"'",
-            "root");
+            "root",
+            // Core's installer asks nothing and logs everything, so a success closes its console by itself; the
+            // launcher stops tracking the install (and re-enables the component buttons) as soon as it does.
+            PauseOnSuccess: false);
     }
 
     public async Task<bool> UninstallComponentAsync(string componentKey)
@@ -7204,7 +7207,12 @@ fi
         echo
 
         if [ "${DWEMER_COMPONENT_INSTALL_NO_PAUSE:-0}" != "1" ]; then
-            read -r -p "Press Enter to close this window..." _
+            if [ "$status" -eq 0 ] && [ "{{(definition.PauseOnSuccess ? 1 : 0)}}" = 0 ]; then
+                echo "This window closes in 3 seconds."
+                sleep 3
+            else
+                read -r -p "Press Enter to close this window..." _
+            fi
         fi
         exit "$status"
         """;
@@ -7557,7 +7565,8 @@ fi
         string DisplayName,
         string InstallScript,
         string VerificationScript,
-        string RunAsUser = LauncherConstants.DistroUser)
+        string RunAsUser = LauncherConstants.DistroUser,
+        bool PauseOnSuccess = true)
     {
         public string LogPath => $"/home/dwemer/.dwemerdistro/logs/components/{Key}.log";
     }
