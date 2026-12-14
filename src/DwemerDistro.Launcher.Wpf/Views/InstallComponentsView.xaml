@@ -552,7 +552,7 @@
                                                             <Button Content="{Binding TertiaryActionText}"
                                                                     Command="{Binding TertiaryActionCommand}"
                                                                     Style="{StaticResource CardQuietButton}"
-                                                                    Visibility="{Binding HasTertiaryAction, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                                    Visibility="{Binding ShowsTertiaryAction, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                             <Button Content="{Binding PrimaryButtonText}"
                                                                     Command="{Binding PrimaryCommand}"
                                                                     AutomationProperties.Name="{Binding Title, StringFormat=Reinstall {0}}"

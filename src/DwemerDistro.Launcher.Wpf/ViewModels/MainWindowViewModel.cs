@@ -6395,6 +6395,10 @@ fi
     public async Task<bool> InstallComponentAsync(string componentKey)
     {
         var definition = GetComponentInstallDefinition(componentKey);
+        if (await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
+        {
+            definition = ManagedComponentInstallDefinition(componentKey, definition.DisplayName);
+        }
         if (!await _componentInstallGate.WaitAsync(0).ConfigureAwait(true))
         {
             MessageBox.Show(
@@ -6740,6 +6744,117 @@ fi
     private static string EscapeForSingleQuotedBash(string value)
     {
         return $"'{value.Replace("'", "'\"'\"'")}'";
+    }
+
+    // True when this distro's Core installs the component with ddistro_component (pinned, locked, no prompts).
+    private async Task<bool> IsManagedComponentAsync(string componentKey)
+    {
+        try
+        {
+            var result = await _wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser,
+                    ["/usr/local/bin/ddistro_component", "supports", componentKey])
+                .ConfigureAwait(true);
+            return result.ExitCode == 0;
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Component lifecycle check failed for {componentKey}: {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    // Installs a fresh component, or updates a managed one at its current mode, through ddistro_component.
+    private static ComponentInstallDefinition ManagedComponentInstallDefinition(string componentKey, string displayName)
+    {
+        return new ComponentInstallDefinition(
+            componentKey,
+            displayName,
+            $"""
+            if /usr/local/bin/ddistro_component managed {componentKey}; then
+                /usr/local/bin/ddistro_component update {componentKey}
+            else
+                /usr/local/bin/ddistro_component install {componentKey}
+            fi
+            status=$?
+            # The shared wrapper accepts Ctrl+C (130) for foreground installers; a cancelled managed install failed.
+            if [ "$status" -eq 130 ]; then
+                exit 1
+            fi
+            exit "$status"
+            """,
+            $"/usr/local/bin/ddistro_component status {componentKey} | grep -q '\"state\": \"ready\"'",
+            "root");
+    }
+
+    public async Task<bool> UninstallComponentAsync(string componentKey)
+    {
+        var displayName = GetComponentInstallDefinition(componentKey).DisplayName;
+        if (!await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
+        {
+            MessageBox.Show(
+                $"Update DwemerDistro to uninstall {displayName} cleanly.",
+                "Uninstall Component",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return false;
+        }
+
+        if (MessageBox.Show(
+                $"Uninstall {displayName}?\n\nIts Python environment, downloaded models and service files will be removed.",
+                "Uninstall Component",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Warning,
+                MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        {
+            return false;
+        }
+
+        var keepData = MessageBox.Show(
+            "Keep saved data such as voice samples, so a later install can reuse it?",
+            "Uninstall Component",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes) == MessageBoxResult.Yes;
+        if (!await _componentInstallGate.WaitAsync(0).ConfigureAwait(true))
+        {
+            MessageBox.Show(
+                "Another component installer is already running. Finish or close it before uninstalling.",
+                "Component Install In Progress",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return false;
+        }
+
+        try
+        {
+            List<string> arguments = ["/usr/local/bin/ddistro_component", "uninstall", componentKey];
+            if (!keepData)
+            {
+                arguments.Add("--remove-data");
+            }
+            LauncherLogService.Operation($"START component uninstall: {displayName}; keep data {keepData}");
+            AppendLog($"Uninstalling {displayName}...{Environment.NewLine}");
+            var result = await _wsl.RunDistroAsUserAsync("root", arguments, line => AppendLog(line + Environment.NewLine))
+                .ConfigureAwait(true);
+            AppendLog(
+                $"{displayName} uninstall exited with code {result.ExitCode}.{Environment.NewLine}",
+                result.ExitCode == 0 ? "green" : "red");
+            LauncherLogService.Operation($"END component uninstall: {displayName}; exit code {result.ExitCode}");
+            if (result.ExitCode != 0)
+            {
+                MessageBox.Show(
+                    $"{displayName} could not be uninstalled. See the launcher log for details.",
+                    "Uninstall Component",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            return result.ExitCode == 0;
+        }
+        finally
+        {
+            _componentInstallGate.Release();
+        }
     }
 
     private static ComponentInstallDefinition GetComponentInstallDefinition(string componentKey)
