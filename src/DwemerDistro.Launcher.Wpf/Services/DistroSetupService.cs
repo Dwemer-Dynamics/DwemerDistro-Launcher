@@ -839,14 +839,19 @@ PY
     internal static async Task<ComponentInstallRoute> GetComponentInstallRouteAsync(
         WslService wsl, string componentKey, CancellationToken cancellationToken = default)
     {
+        // wsl.exe runs this through the distro's shell, which would expand a "$1" before sh -c sees it, so the key goes
+        // into the script itself; keys are the launcher's own ids, checked against Core's id format first.
+        if (!System.Text.RegularExpressions.Regex.IsMatch(componentKey, "^[a-z][a-z0-9_]{1,31}$"))
+        {
+            return ComponentInstallRoute.Unknown;
+        }
         try
         {
             var result = await wsl.RunDistroAsUserAsync(
                     LauncherConstants.DistroUser,
                     ["/bin/sh", "-c",
                      "if [ ! -x /usr/local/bin/ddistro_component ]; then echo route=legacy; " +
-                     "elif /usr/local/bin/ddistro_component supports \"$1\"; then echo route=managed; else echo route=legacy; fi",
-                     "sh", componentKey],
+                     $"elif /usr/local/bin/ddistro_component supports {componentKey}; then echo route=managed; else echo route=legacy; fi"],
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (result.StandardOutput.Contains("route=managed", StringComparison.Ordinal))
