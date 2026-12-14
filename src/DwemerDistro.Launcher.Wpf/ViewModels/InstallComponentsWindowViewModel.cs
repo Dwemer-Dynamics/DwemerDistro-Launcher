@@ -1369,8 +1369,6 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                     try { await new LmStudioService(_wsl).OpenManagerAsync(); }
                     catch (Exception error) { System.Windows.MessageBox.Show(error.Message, "LLM Studio"); }
                 }),
-                tertiaryActionText: "Uninstall",
-                tertiaryActionCommand: CreateUninstallCommand("lmstudio"),
                 artwork: "component-lmstudio.png",
                 port: 1234),
             CreateItem(
