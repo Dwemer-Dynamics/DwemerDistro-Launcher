@@ -210,7 +210,7 @@ pytorch_gpu_available() {
 
     [ -r /var/lib/dwemerdistro/cuda-selection.env ] || return 1
     grep -qx 'CUDA_PYTORCH_SUPPORTED=1' /var/lib/dwemerdistro/cuda-selection.env || return 1
-    cuda_home="$(sed -n 's|^CUDA_HOME=\(/usr/local/cuda-\(12\.8\|13\.0\)\)$|\1|p' /var/lib/dwemerdistro/cuda-selection.env | head -n 1)"
+    cuda_home="$(sed -n 's#^CUDA_HOME=\(/usr/local/cuda-\(12\.8\|13\.0\|13\.1\)\)$#\1#p' /var/lib/dwemerdistro/cuda-selection.env | head -n 1)"
     [ -n "$cuda_home" ] && [ -x "$cuda_home/bin/nvcc" ]
 }
 
@@ -249,8 +249,20 @@ fi
 
 cd /home/dwemer/parakeet-api-server
 
+# Parakeet's pinned numpy and scipy have no Python 3.13 wheels; Debian 13's python3 is 3.13.
+if [ ! -x /usr/local/bin/ddistro_python311 ]; then
+    echo "Update DwemerDistro, then set up Parakeet again."
+    exit 1
+fi
+PYTHON311="$(/usr/local/bin/ddistro_python311)"
+if [ -e venv/bin/python ] &&
+   [ "$(venv/bin/python -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" != "3.11" ]; then
+    echo "Rebuilding the Parakeet environment with Python 3.11."
+    rm -rf venv
+fi
+
 if [ ! -d venv ]; then
-    python3 -m venv venv
+    "$PYTHON311" -m venv venv
 fi
 
 . venv/bin/activate
@@ -259,7 +271,7 @@ python -m pip install --no-cache-dir --upgrade pip wheel setuptools
 cuda_home=""
 if [ -r /var/lib/dwemerdistro/cuda-selection.env ] &&
    grep -qx 'CUDA_PYTORCH_SUPPORTED=1' /var/lib/dwemerdistro/cuda-selection.env; then
-    cuda_home="$(sed -n 's|^CUDA_HOME=\(/usr/local/cuda-\(12\.8\|13\.0\)\)$|\1|p' /var/lib/dwemerdistro/cuda-selection.env | head -n 1)"
+    cuda_home="$(sed -n 's#^CUDA_HOME=\(/usr/local/cuda-\(12\.8\|13\.0\|13\.1\)\)$#\1#p' /var/lib/dwemerdistro/cuda-selection.env | head -n 1)"
 fi
 
 if [ -n "$cuda_home" ] && [ -x "$cuda_home/bin/nvcc" ]; then
