@@ -6764,6 +6764,42 @@ fi
         }
     }
 
+    private const string CoreUninstallPath = "/usr/local/bin/ddistro_uninstall_component";
+
+    // True when this distro's Core can uninstall a component that ddistro_component does not manage.
+    private async Task<bool> CoreUninstallsAsync(string componentKey)
+    {
+        try
+        {
+            var result = await _wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser, [CoreUninstallPath, "supports", componentKey])
+                .ConfigureAwait(true);
+            return result.ExitCode == 0;
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Component uninstall check failed for {componentKey}: {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    // What Core's uninstall keeps with --keep-data for this component, or empty when it keeps nothing.
+    private async Task<string> CoreUninstallKeepsAsync(string componentKey)
+    {
+        try
+        {
+            var result = await _wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser, [CoreUninstallPath, "keeps", componentKey])
+                .ConfigureAwait(true);
+            return result.ExitCode == 0 ? result.StandardOutput.Trim() : string.Empty;
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Component uninstall check failed for {componentKey}: {ex.GetType().Name}");
+            return string.Empty;
+        }
+    }
+
     // True when ddistro_component installed this component, so its updates go through Core.
     private async Task<bool> IsInstalledByCoreAsync(string componentKey)
     {
@@ -6844,7 +6880,10 @@ fi
     public async Task<bool> UninstallComponentAsync(string componentKey)
     {
         var displayName = GetComponentInstallDefinition(componentKey).DisplayName;
-        if (!await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
+        // Managed components uninstall through ddistro_component; the others (Higgs, audio.cpp, LM Studio, .NET,
+        // CUDA) through Core's fixed per-component recipes in ddistro_uninstall_component.
+        var managed = await IsManagedComponentAsync(componentKey).ConfigureAwait(true);
+        if (!managed && !await CoreUninstallsAsync(componentKey).ConfigureAwait(true))
         {
             MessageBox.Show(
                 $"Update DwemerDistro to uninstall {displayName} cleanly.",
@@ -6854,8 +6893,16 @@ fi
             return false;
         }
 
+        var question = componentKey switch
+        {
+            "cuda" => "Uninstall CUDA?\n\nThe CUDA toolkit is removed. Uninstall the components built against it first " +
+                      "(Pocket-TTS (GPU / audio.cpp), Higgs TTS 3, llama.cpp); the other components bring their own CUDA libraries.",
+            "dotnet" => "Uninstall the .NET 10 Runtime?\n\n.NET mod servers such as Mirthwood: Echoes stop working until it is installed again.",
+            _ when managed => $"Uninstall {displayName}?\n\nIts Python environment, downloaded models and service files will be removed.",
+            _ => $"Uninstall {displayName}?\n\nIts program files and downloaded models will be removed."
+        };
         if (MessageBox.Show(
-                $"Uninstall {displayName}?\n\nIts Python environment, downloaded models and service files will be removed.",
+                question,
                 "Uninstall Component",
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Warning,
@@ -6864,8 +6911,10 @@ fi
             return false;
         }
 
-        var keepData = MessageBox.Show(
-            "Keep saved data such as voice samples, so a later install can reuse it?",
+        // Only ask when uninstall can keep something a later install reuses.
+        var keeps = managed ? "saved data such as voice samples" : await CoreUninstallKeepsAsync(componentKey).ConfigureAwait(true);
+        var keepData = keeps.Length > 0 && MessageBox.Show(
+            $"Keep {keeps}, so a later install can reuse it?",
             "Uninstall Component",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question,
@@ -6882,10 +6931,16 @@ fi
 
         try
         {
-            List<string> arguments = ["/usr/local/bin/ddistro_component", "uninstall", componentKey];
-            if (!keepData)
+            List<string> arguments = managed
+                ? ["/usr/local/bin/ddistro_component", "uninstall", componentKey]
+                : [CoreUninstallPath, componentKey];
+            if (managed && !keepData)
             {
                 arguments.Add("--remove-data");
+            }
+            else if (!managed && keepData)
+            {
+                arguments.Add("--keep-data");
             }
             LauncherLogService.Operation($"START component uninstall: {displayName}; keep data {keepData}");
             AppendLog($"Uninstalling {displayName}...{Environment.NewLine}");
@@ -6897,8 +6952,15 @@ fi
             LauncherLogService.Operation($"END component uninstall: {displayName}; exit code {result.ExitCode}");
             if (result.ExitCode != 0)
             {
+                // Core explains refusals (a component that still needs CUDA, a running install) on its ERROR line.
+                var reason = (result.StandardError + "\n" + result.StandardOutput)
+                    .Split('\n')
+                    .Select(line => line.Trim())
+                    .LastOrDefault(line => line.Contains("] ERROR: ", StringComparison.Ordinal));
                 MessageBox.Show(
-                    $"{displayName} could not be uninstalled. See the launcher log for details.",
+                    reason is null
+                        ? $"{displayName} could not be uninstalled. See the launcher log for details."
+                        : $"{displayName} was not uninstalled.\n\n{reason[(reason.IndexOf("] ERROR: ", StringComparison.Ordinal) + 9)..]}",
                     "Uninstall Component",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
