@@ -561,7 +561,8 @@ PY
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var component = GetComponent(componentKey);
+            var component = await PreferManagedInstallAsync(GetComponent(componentKey), cancellationToken)
+                .ConfigureAwait(false);
             var currentComponent = current.Components.FirstOrDefault(item =>
                 string.Equals(item.Key, component.Key, StringComparison.OrdinalIgnoreCase));
 
@@ -817,6 +818,38 @@ PY
         {
             return null;
         }
+    }
+
+    // Core 1.0.19+ installs some components itself from pinned, locked manifests; older Cores keep the inline command.
+    private async Task<SetupComponent> PreferManagedInstallAsync(SetupComponent component, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var supported = await wsl.RunDistroAsUserAsync(
+                    LauncherConstants.DistroUser,
+                    ["/usr/local/bin/ddistro_component", "supports", component.Key],
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (supported.ExitCode != 0)
+            {
+                return component;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return component;
+        }
+
+        var key = component.Key;
+        return component with
+        {
+            InstallArguments =
+            [
+                "-d", LauncherConstants.DistroName, "-u", "root", "--", "bash", "-lc",
+                $"if /usr/local/bin/ddistro_component managed {key}; then exec /usr/local/bin/ddistro_component update {key}; " +
+                $"else exec /usr/local/bin/ddistro_component install {key}; fi"
+            ]
+        };
     }
 
     private static IReadOnlyList<string> BuildNonInteractiveInstallArguments(SetupComponent component)

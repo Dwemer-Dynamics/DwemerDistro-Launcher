@@ -1324,6 +1324,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("localwhisper"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("localwhisper"),
                 artwork: "component-whisper.png",
                 port: 9876)));
 
@@ -1368,6 +1370,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("minime"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("minime"),
                 artwork: "DwemerDistro.png",
                 port: 8082)));
 
