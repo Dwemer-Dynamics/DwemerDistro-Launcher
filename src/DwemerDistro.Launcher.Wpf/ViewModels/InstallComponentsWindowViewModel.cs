@@ -1212,6 +1212,15 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         }));
     }
 
+    private ICommand CreateUninstallCommand(string componentKey)
+    {
+        return new AsyncRelayCommand(() => TrackOperationAsync(async () =>
+        {
+            await _mainWindowViewModel.UninstallComponentAsync(componentKey).ConfigureAwait(true);
+            await RefreshInstalledStatesAsync().ConfigureAwait(true);
+        }));
+    }
+
     // Project or creator marks shown for identification only; provenance is recorded in LICENSING.md.
     private const string ArtworkRoot = "pack://application:,,,/DwemerDistro;component/Assets/";
 
@@ -1277,6 +1286,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 description: "High-quality XTTS deployment for cloned Skyrim voices.",
                 primaryCommand: CreateInstallCommand("xtts"),
                 supportsNvidiaCuda: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("xtts"),
                 artwork: "component-xtts.png",
                 details: ["Requires the shared XTTS Python environment."],
                 port: 8020),
@@ -1302,6 +1313,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 primaryCommand: CreateInstallCommand("parakeet"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("parakeet"),
                 artwork: "component-parakeet.png",
                 port: 8022),
             CreateItem(

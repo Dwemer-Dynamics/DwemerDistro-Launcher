@@ -101,6 +101,9 @@ public sealed class InstallComponentItemViewModel : ObservableObject
 
     public bool HasTertiaryAction => TertiaryActionCommand is not null && !string.IsNullOrWhiteSpace(TertiaryActionText);
 
+    // The tertiary slot holds Uninstall, which applies only to an installed component.
+    public bool ShowsTertiaryAction => HasTertiaryAction && IsInstalled;
+
     public bool IsInstalled
     {
         get => _isInstalled;
@@ -109,6 +112,7 @@ public sealed class InstallComponentItemViewModel : ObservableObject
             if (SetProperty(ref _isInstalled, value))
             {
                 OnPropertyChanged(nameof(PrimaryButtonText));
+                OnPropertyChanged(nameof(ShowsTertiaryAction));
             }
         }
     }
