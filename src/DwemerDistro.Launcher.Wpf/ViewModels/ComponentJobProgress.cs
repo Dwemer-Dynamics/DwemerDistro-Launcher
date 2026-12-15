@@ -352,7 +352,7 @@ internal sealed class ComponentJobProgress : ObservableObject
         ResultText = text;
         ResultBrush = succeeded ? CompactDistroProgress.Success : CompactDistroProgress.Error;
         SetStatus(succeeded ? "Finished" : StopRequested ? "Stopped" : "Failed", succeeded ? PillSuccess : PillError);
-        _confirmation.TrySetResult(true);
+        _confirmation.TrySetResult(false);
     }
 
     private void SetStatus(string text, Brush brush)

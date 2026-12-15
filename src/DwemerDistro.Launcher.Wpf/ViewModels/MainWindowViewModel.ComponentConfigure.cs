@@ -52,6 +52,10 @@ public sealed partial class MainWindowViewModel
             modes = await ReadComponentModesAsync(componentKey).ConfigureAwait(true);
             if (modes is not { Installed: true })
             {
+                // A managed install whose modes could not be read (offline, older Core) needs Core to switch its
+                // environment, so it keeps the terminal menu rather than a bare relink.
+                if (modes is null && await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
+                    return ComponentConfigureOutcome.NotSupported;
                 modes = null;
                 linked = await ReadLinkedScriptsAsync(basePath, kind).ConfigureAwait(true);
                 if (linked is null) return ComponentConfigureOutcome.NotSupported;
@@ -235,8 +239,11 @@ public sealed partial class MainWindowViewModel
         {
             progress.AddStep(linked.Current is null ? "Start with DwemerDistro" : "Switch to " + DescribeLinkedFile(file),
                 StartupMarker);
+            // A running component restarts on the new file; one that was off starts at the next DwemerDistro start.
             return $"set -e\necho '{StartupMarker}'\nrunuser -u dwemer -- ln -sfn {linked.Root}/{file} {link}\n" +
-                $"rm -f {linked.Root}/.disabled\n";
+                $"rm -f {linked.Root}/.disabled\n" +
+                $"if pkill -u dwemer -f '{linked.Root}/'; then sleep 2; " +
+                $"if [ -e {linked.Root}/start.sh ]; then runuser -u dwemer -- bash -c '{linked.Root}/start.sh' </dev/null; fi; fi\n";
         }
         if (progress.StartWithDistro || linked.Current is null) return string.Empty;
         progress.AddStep("Stop and turn startup off", StartupMarker);

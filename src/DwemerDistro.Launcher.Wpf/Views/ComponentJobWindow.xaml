@@ -261,7 +261,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" Style="{StaticResource SecondaryButton}"
                             Visibility="{Binding IsSetup, Converter={StaticResource BoolToVisibility}}" Click="CloseButton_Click" />
-                    <Button x:Name="StartButton" Content="{Binding StartButtonText}" IsDefault="True"
+                    <Button x:Name="StartButton" Content="{Binding StartButtonText}"
                             Style="{StaticResource ActionButton}"
                             Visibility="{Binding IsSetup, Converter={StaticResource BoolToVisibility}}" Click="StartButton_Click" />
                     <Button x:Name="HideButton" Content="Hide" Style="{StaticResource SecondaryButton}"

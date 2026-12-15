@@ -1077,6 +1077,20 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         StopLmStudioRefresh();
         StopComponentBeltRefresh();
         LauncherLogService.Startup("Launcher shutdown started.");
+        // Closing windows cancels their tails, but the launcher may exit before that cleanup runs inside the distro.
+        if (Views.LogViewerWindow.AnyOpen)
+        {
+            using var tailStop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await _wsl.RunDistroAsUserAsync("root", ["pkill", "-f", $"^{Views.LogViewerWindow.TailProcessName} "],
+                    cancellationToken: tailStop.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
+            {
+                LauncherLogService.Startup($"Log viewer tails were not stopped: {ex.GetType().Name}.");
+            }
+        }
         _startAnimationTimer.Stop();
         _serverStatusRetryTimer.Stop();
         await (_tcpProxyService?.StopAsync() ?? Task.CompletedTask).ConfigureAwait(false);
