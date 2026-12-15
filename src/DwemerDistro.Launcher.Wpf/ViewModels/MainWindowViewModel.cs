@@ -7167,20 +7167,7 @@ fi
             "audiocpp" => new(
                 "audiocpp",
                 "Pocket-TTS (GPU / audio.cpp)",
-                """
-                if [ ! -s /home/dwemer/.cache/huggingface/token ]; then
-                    echo "Hugging Face token is required for Pocket-TTS. Save it in Quickstart and retry."
-                    exit 22
-                fi
-                if [ ! -x /usr/local/bin/install_audiocpp_pockettts ]; then
-                    echo "The audio.cpp Pocket-TTS installer is missing. Update DwemerDistro and retry."
-                    exit 23
-                fi
-                BUILD_PARALLEL="${BUILD_PARALLEL:-2}" /usr/local/bin/install_audiocpp_pockettts auto
-                ln -sfn /home/dwemer/audio.cpp/start-audiocpp-pockettts.sh /home/dwemer/audio.cpp/start.sh
-                chown -h dwemer:dwemer /home/dwemer/audio.cpp/start.sh
-                rm -f /home/dwemer/pocket-tts/start.sh
-                """,
+                AudioCppInstallScript(startWithDistro: true),
                 "[ -x /home/dwemer/audio.cpp/build/bin/audiocpp_server ] && [ -e /home/dwemer/audio.cpp/start.sh ]",
                 "root"),
             "pockettts" => new(
@@ -7334,6 +7321,27 @@ fi
         };
     }
 
+    // Builds audio.cpp Pocket-TTS; starting it with DwemerDistro turns the Python Pocket-TTS off, since only one starts.
+    private static string AudioCppInstallScript(bool startWithDistro) =>
+        """
+        if [ ! -s /home/dwemer/.cache/huggingface/token ]; then
+            echo "Hugging Face token is required for Pocket-TTS. Save it in Quickstart and retry."
+            exit 22
+        fi
+        if [ ! -x /usr/local/bin/install_audiocpp_pockettts ]; then
+            echo "The audio.cpp Pocket-TTS installer is missing. Update DwemerDistro and retry."
+            exit 23
+        fi
+        BUILD_PARALLEL="${BUILD_PARALLEL:-2}" /usr/local/bin/install_audiocpp_pockettts auto
+
+        """ + (startWithDistro
+            ? """
+              ln -sfn /home/dwemer/audio.cpp/start-audiocpp-pockettts.sh /home/dwemer/audio.cpp/start.sh
+              chown -h dwemer:dwemer /home/dwemer/audio.cpp/start.sh
+              rm -f /home/dwemer/pocket-tts/start.sh
+              """
+            : "rm -f /home/dwemer/audio.cpp/start.sh");
+
     private static string BuildComponentInstallWrapper(ComponentInstallDefinition definition)
     {
         var payload = $$"""
@@ -7348,6 +7356,8 @@ fi
         set -e
 
         set +e
+        # The component window advances its steps on these markers; a terminal run never prints them.
+        if [ "${DWEMER_COMPONENT_INSTALL_NO_PAUSE:-0}" = "1" ]; then echo "=====MARKER:STAGE:verify====="; fi
         bash -lc {{EscapeForSingleQuotedBash(definition.VerificationScript)}}
         verification_status=$?
         set -e
@@ -7391,7 +7401,8 @@ fi
         echo
 
         set +e
-        if command -v script >/dev/null 2>&1; then
+        # script keeps a terminal's colours and prompts; a hidden run from the component window has no terminal.
+        if [ -t 0 ] && command -v script >/dev/null 2>&1; then
             script -q -e -c "bash $payload_file" "$log_file"
             status=$?
         else
@@ -7400,6 +7411,7 @@ fi
         fi
         set -e
 
+        if [ "${DWEMER_COMPONENT_INSTALL_NO_PAUSE:-0}" = "1" ]; then echo "=====MARKER:STAGE:cleanup====="; fi
         if command -v ddistro_storage >/dev/null 2>&1; then
             echo
             echo "Removing reproducible installer downloads..."
@@ -7780,7 +7792,7 @@ fi
             ch == ' ');
     }
 
-    private static string RemoveAnsiEscapeSequences(string text)
+    internal static string RemoveAnsiEscapeSequences(string text)
     {
         return AnsiRegex().Replace(text, string.Empty);
     }

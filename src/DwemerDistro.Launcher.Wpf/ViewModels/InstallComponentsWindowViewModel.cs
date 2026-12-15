@@ -1214,7 +1214,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
     {
         return new AsyncRelayCommand(() => TrackOperationAsync(async () =>
         {
-            var installed = await _mainWindowViewModel.InstallComponentAsync(componentKey).ConfigureAwait(true);
+            var installed = await _mainWindowViewModel.InstallComponentInWindowAsync(componentKey).ConfigureAwait(true);
             await RefreshInstalledStatesAsync().ConfigureAwait(true);
             if (installed)
             {
@@ -1227,7 +1227,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
     {
         return new AsyncRelayCommand(() => TrackOperationAsync(async () =>
         {
-            await _mainWindowViewModel.UninstallComponentAsync(componentKey).ConfigureAwait(true);
+            await _mainWindowViewModel.UninstallComponentInWindowAsync(componentKey).ConfigureAwait(true);
             await RefreshInstalledStatesAsync().ConfigureAwait(true);
         }));
     }
