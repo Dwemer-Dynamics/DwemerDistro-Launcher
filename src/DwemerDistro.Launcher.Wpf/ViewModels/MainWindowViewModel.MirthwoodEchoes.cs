@@ -594,7 +594,7 @@ public sealed partial class MainWindowViewModel
         }
 
         SetEchoesStatus("Installing the .NET 10 Runtime...", ServerManagerItemViewModel.BusyColor);
-        return await InstallComponentAsync("dotnet").ConfigureAwait(true);
+        return await InstallComponentInWindowAsync("dotnet").ConfigureAwait(true);
     }
 
     private void ReportEchoesPrerequisites(IReadOnlyList<string> missing, bool updateStatus = true)
