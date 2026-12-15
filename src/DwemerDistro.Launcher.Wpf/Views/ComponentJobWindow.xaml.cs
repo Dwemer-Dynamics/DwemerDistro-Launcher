@@ -81,6 +81,27 @@ public partial class ComponentJobWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 
+    // Quick actions run at once; the window stays in setup so the player can still apply other changes.
+    private async void ActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { DataContext: ComponentJobAction action } button || action.IsBusy) return;
+        action.IsBusy = true;
+        button.IsEnabled = false;
+        try
+        {
+            await action.Run();
+        }
+        catch (Exception ex)
+        {
+            _progress.ActionMessage = $"{action.Title} failed: {ex.Message}";
+        }
+        finally
+        {
+            action.IsBusy = false;
+            button.IsEnabled = true;
+        }
+    }
+
     private void TokenBox_PasswordChanged(object sender, RoutedEventArgs e) => _progress.NewToken = TokenBox.Password;
 
     private void DetailsExpander_Expanded(object sender, RoutedEventArgs e) => LogBox.ScrollToEnd();

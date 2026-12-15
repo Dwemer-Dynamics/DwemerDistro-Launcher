@@ -621,6 +621,20 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
             $"wsl.exe -d {LauncherConstants.DistroName} -u {configurationUser} -- bash -lc \"{definition.ScriptPath}\"";
         await TrackOperationAsync(async () =>
         {
+            // The configure window covers most components; the rest, and the Advanced link, keep the conf.sh menu.
+            var outcome = await _mainWindowViewModel.ConfigureComponentInWindowAsync(
+                definition.Key, definition.Title, definition.BasePath, definition.ConfigurationKind).ConfigureAwait(true);
+            if (outcome is not (ComponentConfigureOutcome.NotSupported or ComponentConfigureOutcome.Terminal))
+            {
+                await RefreshInstalledStatesAsync().ConfigureAwait(true);
+                if (outcome == ComponentConfigureOutcome.Applied)
+                {
+                    _mainWindowViewModel.ReportComponentMessage($"{definition.Title} configuration finished.");
+                    await SyncPocketTtsConnectorsAsync(definition.Key).ConfigureAwait(true);
+                }
+                return;
+            }
+
             // A closed console or failed configuration exits non-zero; connectors stay as they were.
             var exitCode = -1;
             _mainWindowViewModel.ReportComponentMessage($"Configuring {definition.Title} in a separate console...");
