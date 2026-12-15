@@ -334,14 +334,17 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         OpenDialecticRollbackCommand = new RelayCommand(() => _ = OpenRollbackWindowAsync("dialectic"), () => CanAccessDistro() && DialecticManager.CanUseInstalledFeatures);
         OpenLorkhanRollbackCommand = new RelayCommand(() => _ = OpenRollbackWindowAsync("lorkhan"), () => CanAccessDistro() && LorkhanManager.CanUseInstalledFeatures);
         OpenReignRollbackCommand = new RelayCommand(() => _ = OpenRollbackWindowAsync("reign"), () => CanAccessDistro() && ReignManager.CanUseInstalledFeatures);
-        ViewXttsLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/xtts-api-server/log.txt"), CanAccessDistro);
-        ViewChatterboxLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/chatterbox/log.txt"), CanAccessDistro);
-        ViewPocketTtsLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- bash -lc \"if [ -f /home/dwemer/audio.cpp/server.log ]; then tail -n 100 -f /home/dwemer/audio.cpp/server.log; else tail -n 100 -f /home/dwemer/pocket-tts/log.txt; fi\""), CanAccessDistro);
-        ViewOmniVoiceLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/omnivoice-tts/logs/server.log"), CanAccessDistro);
-        ViewPiperLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/piper/log.txt"), CanAccessDistro);
-        ViewLocalWhisperLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/remote-faster-whisper/log.txt"), CanAccessDistro);
-        ViewParakeetLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /home/dwemer/parakeet-api-server/log.txt"), CanAccessDistro);
-        ViewApacheLogsCommand = new RelayCommand(() => RunCommandInNewWindow("wsl -d DwemerAI4Skyrim3 -u dwemer -- tail -n 100 -f /var/log/apache2/error.log"), CanAccessDistro);
+        ViewXttsLogsCommand = new RelayCommand(() => OpenLogViewer("XTTS log", "/home/dwemer/xtts-api-server/log.txt"), CanAccessDistro);
+        ViewChatterboxLogsCommand = new RelayCommand(() => OpenLogViewer("Chatterbox log", "/home/dwemer/chatterbox/log.txt"), CanAccessDistro);
+        ViewPocketTtsLogsCommand = new RelayCommand(() => OpenLogViewer("Pocket-TTS log",
+            "/home/dwemer/audio.cpp/server.log, else /home/dwemer/pocket-tts/log.txt",
+            "if [ -f /home/dwemer/audio.cpp/server.log ]; then exec tail -n 200 -F /home/dwemer/audio.cpp/server.log; " +
+            "else exec tail -n 200 -F /home/dwemer/pocket-tts/log.txt; fi"), CanAccessDistro);
+        ViewOmniVoiceLogsCommand = new RelayCommand(() => OpenLogViewer("OmniVoice log", "/home/dwemer/omnivoice-tts/logs/server.log"), CanAccessDistro);
+        ViewPiperLogsCommand = new RelayCommand(() => OpenLogViewer("Piper-TTS log", "/home/dwemer/piper/log.txt"), CanAccessDistro);
+        ViewLocalWhisperLogsCommand = new RelayCommand(() => OpenLogViewer("LocalWhisper log", "/home/dwemer/remote-faster-whisper/log.txt"), CanAccessDistro);
+        ViewParakeetLogsCommand = new RelayCommand(() => OpenLogViewer("Parakeet log", "/home/dwemer/parakeet-api-server/log.txt"), CanAccessDistro);
+        ViewApacheLogsCommand = new RelayCommand(() => OpenLogViewer("Apache error log", "/var/log/apache2/error.log"), CanAccessDistro);
         FixWslDnsCommand = new AsyncRelayCommand(FixWslDnsAsync, () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
         DistroDoctorCommand = new RelayCommand(OpenDistroDoctorWindow, CanWriteDistro);
         CompactDistroCommand = new AsyncRelayCommand(
@@ -6607,6 +6610,13 @@ fi
         {
             SetDialecticStatus(BuildServerVersionStatusText("dialectic", currentBranch, null, null), "Yellow", false);
         }
+    }
+
+    /// <summary>Follows a distro log in a launcher window; the command defaults to tailing <paramref name="source"/>.</summary>
+    private void OpenLogViewer(string title, string source, string? tailCommand = null)
+    {
+        AppendLog($"Opening {title}: {source}{Environment.NewLine}");
+        Views.LogViewerWindow.Open(_wsl, title, source, tailCommand ?? $"exec tail -n 200 -F {source}");
     }
 
     private void RunCommandInNewWindow(string command)
