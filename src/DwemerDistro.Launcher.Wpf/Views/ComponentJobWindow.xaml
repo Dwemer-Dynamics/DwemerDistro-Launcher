@@ -177,8 +177,32 @@
                                  AutomationProperties.Name="Hugging Face token" />
                 </StackPanel>
 
+                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding ChoiceLabel}" FontWeight="Bold" Margin="0,0,0,6" />
+                    <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" DisplayMemberPath="Title"
+                              AutomationProperties.Name="{Binding ChoiceLabel}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasActions, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl ItemsSource="{Binding Actions}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Title}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6"
+                                        Click="ActionButton_Click" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding ActionMessage}" Style="{StaticResource Muted}" Foreground="#F4D8A6"
+                               Visibility="{Binding HasActionMessage, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+
                 <CheckBox Margin="0,14,0,0" Foreground="White" IsChecked="{Binding StartWithDistro}"
-                          Content="Start with DwemerDistro"
+                          Content="{Binding StartOptionText}"
                           Visibility="{Binding ShowsStartOption, Converter={StaticResource BoolToVisibility}}" />
 
                 <TextBlock Text="{Binding SetupError}" Foreground="#FF8A80" TextWrapping="Wrap" Margin="0,10,0,0"
@@ -219,7 +243,7 @@
             </StackPanel>
 
             <Expander Header="Show details" Foreground="#B0B0B0" Margin="0,10,0,0"
-                      Visibility="{Binding ShowsSteps, Converter={StaticResource BoolToVisibility}}"
+                      Visibility="{Binding ShowsDetails, Converter={StaticResource BoolToVisibility}}"
                       Expanded="DetailsExpander_Expanded">
                 <TextBox x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" Height="170" Margin="0,6,0,0"
                          Background="#111111" Foreground="#CCCCCC" BorderBrush="#3A3A3A" FontFamily="Consolas" FontSize="11"

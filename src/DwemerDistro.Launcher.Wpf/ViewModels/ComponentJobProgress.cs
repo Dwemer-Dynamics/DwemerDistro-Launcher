@@ -23,6 +23,16 @@ internal sealed class ComponentJobOption(string id, string title, string detail,
     }
 }
 
+/// <summary>A button in the configure window that acts at once, such as Start, Stop or Run doctor.</summary>
+internal sealed class ComponentJobAction(string title, Func<Task> run) : ObservableObject
+{
+    private bool _isBusy;
+
+    public string Title { get; } = title;
+    internal Func<Task> Run { get; } = run;
+    public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
+}
+
 /// <summary>
 /// Everything a component install or uninstall window shows: the setup choices, the steps, live output and the result.
 /// It outlives the window, so a hidden window reopens where the job is. Update it on the UI thread only.
@@ -56,6 +66,8 @@ internal sealed class ComponentJobProgress : ObservableObject
     private Brush _resultBrush = CompactDistroProgress.Success;
     private string _newToken = string.Empty;
     private bool _startWithDistro = true;
+    private ComponentJobOption? _selectedChoice;
+    private string _actionMessage = string.Empty;
 
     internal ComponentJobProgress(string componentTitle, string windowTitle, string summary, string startButtonText)
     {
@@ -80,6 +92,23 @@ internal sealed class ComponentJobProgress : ObservableObject
     public bool NeedsToken { get; private set; }
     public string NewToken { get => _newToken; set => SetProperty(ref _newToken, value); }
     public bool ShowsStartOption { get; private set; }
+    public string StartOptionText { get; private set; } = "Start with DwemerDistro";
+    public string ChoiceLabel { get; private set; } = string.Empty;
+    public ObservableCollection<ComponentJobOption> Choices { get; } = [];
+    public bool HasChoices => Choices.Count > 0;
+    public ComponentJobOption? SelectedChoice { get => _selectedChoice; set => SetProperty(ref _selectedChoice, value); }
+    public ObservableCollection<ComponentJobAction> Actions { get; } = [];
+    public bool HasActions => Actions.Count > 0;
+    public string ActionMessage
+    {
+        get => _actionMessage;
+        internal set
+        {
+            if (SetProperty(ref _actionMessage, value)) OnPropertyChanged(nameof(HasActionMessage));
+        }
+    }
+    public bool HasActionMessage => ActionMessage.Length > 0;
+    public bool ShowsDetails => ShowsSteps || LogText.Length > 0;
     public bool StartWithDistro { get => _startWithDistro; set => SetProperty(ref _startWithDistro, value); }
     public string SetupError
     {
@@ -114,6 +143,7 @@ internal sealed class ComponentJobProgress : ObservableObject
         {
             if (!SetProperty(ref _isRunning, value)) return;
             OnPropertyChanged(nameof(ShowsSteps));
+            OnPropertyChanged(nameof(ShowsDetails));
             OnPropertyChanged(nameof(ShowsStop));
         }
     }
@@ -122,7 +152,9 @@ internal sealed class ComponentJobProgress : ObservableObject
         get => _isFinished;
         private set
         {
-            if (SetProperty(ref _isFinished, value)) OnPropertyChanged(nameof(ShowsSteps));
+            if (!SetProperty(ref _isFinished, value)) return;
+            OnPropertyChanged(nameof(ShowsSteps));
+            OnPropertyChanged(nameof(ShowsDetails));
         }
     }
     public bool ShowsSteps => IsRunning || IsFinished;
@@ -133,7 +165,14 @@ internal sealed class ComponentJobProgress : ObservableObject
     public string StatusText { get => _statusText; private set => SetProperty(ref _statusText, value); }
     public Brush StatusBrush { get => _statusBrush; private set => SetProperty(ref _statusBrush, value); }
     public string LiveText { get => _liveText; private set => SetProperty(ref _liveText, value); }
-    public string LogText { get => _logText; private set => SetProperty(ref _logText, value); }
+    public string LogText
+    {
+        get => _logText;
+        private set
+        {
+            if (SetProperty(ref _logText, value)) OnPropertyChanged(nameof(ShowsDetails));
+        }
+    }
     public string ResultTitle { get => _resultTitle; private set => SetProperty(ref _resultTitle, value); }
     public string ResultText { get => _resultText; private set => SetProperty(ref _resultText, value); }
     public Brush ResultBrush { get => _resultBrush; private set => SetProperty(ref _resultBrush, value); }
@@ -180,14 +219,30 @@ internal sealed class ComponentJobProgress : ObservableObject
         OnPropertyChanged(nameof(NeedsToken));
     }
 
-    internal void OfferStartOption(bool startWithDistro)
+    internal void OfferStartOption(bool startWithDistro, string? text = null)
     {
         ShowsStartOption = true;
+        if (text is not null) StartOptionText = text;
         StartWithDistro = startWithDistro;
         OnPropertyChanged(nameof(ShowsStartOption));
     }
 
     internal void HideStop() => _canStop = false;
+
+    internal void SetChoices(string label, IEnumerable<ComponentJobOption> choices, string? selectedId)
+    {
+        ChoiceLabel = label;
+        foreach (var choice in choices) Choices.Add(choice);
+        SelectedChoice = Choices.FirstOrDefault(choice => choice.Id == selectedId) ?? Choices.FirstOrDefault();
+        OnPropertyChanged(nameof(ChoiceLabel));
+        OnPropertyChanged(nameof(HasChoices));
+    }
+
+    internal void AddAction(string title, Func<Task> run)
+    {
+        Actions.Add(new ComponentJobAction(title, run));
+        OnPropertyChanged(nameof(HasActions));
+    }
 
     internal void OfferTerminal()
     {
