@@ -3213,7 +3213,7 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Text="LIVE LOGS" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,0,0,4" />
-                        <TextBlock Text="Open a live service log in a terminal window." Style="{StaticResource GameCenter.Caption}" Margin="0,0,0,12" />
+                        <TextBlock Text="Follow a live service log in its own window." Style="{StaticResource GameCenter.Caption}" Margin="0,0,0,12" />
                         <WrapPanel x:Name="LiveLogButtons">
                             <Button Command="{Binding ViewXttsLogsCommand}" Style="{StaticResource GameCenter.LogButton}"
                                     ToolTip="Dwemer Distro XTTS log" AutomationProperties.Name="Dwemer Distro XTTS log">
