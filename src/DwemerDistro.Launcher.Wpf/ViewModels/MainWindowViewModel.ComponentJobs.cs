@@ -188,7 +188,7 @@ public sealed partial class MainWindowViewModel
             else
             {
                 progress.Finish(false, progress.StopRequested ? "The install was stopped" : "The install did not finish",
-                    (managed ? "Your previous version still works; nothing was replaced. " : string.Empty) +
+                    (managed && installed ? "Your previous version still works; nothing was replaced. " : string.Empty) +
                     $"{FailureReason(result, progress)}Full log: {definition.LogPath}");
             }
             ShowComponentJob(progress);

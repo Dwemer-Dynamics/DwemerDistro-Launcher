@@ -56,19 +56,24 @@ internal static class DistroUpdateRunner
     internal static async Task<Models.CommandResult> RunAsync(
         WslService wsl, string command, Action<string> output, CancellationToken cancellationToken)
     {
-        var result = await RunSupervisedAsync(wsl, pidFile => BuildScript(command, pidFile), output, cancellationToken)
-            .ConfigureAwait(false);
+        var result = await RunSupervisedAsync(wsl, pidFile => BuildScript(command, pidFile), output,
+            stopLeftovers: true, cancellationToken).ConfigureAwait(false);
         if (result.ExitCode == OtherUpdateRunningExitCode) output("Another distro update is already running.\n");
         return result;
     }
 
-    /// <summary>Runs a root component job that Stop can cancel, including the processes it started in the distro.</summary>
+    /// <summary>
+    /// Runs a root component job that Stop can cancel, including the processes it started in the distro. A job that
+    /// finishes keeps what it started, since a component's start script leaves its server running in the background.
+    /// </summary>
     internal static Task<Models.CommandResult> RunRootJobAsync(
         WslService wsl, string command, Action<string> output, CancellationToken cancellationToken) =>
-        RunSupervisedAsync(wsl, pidFile => BuildRootJobScript(command, pidFile), output, cancellationToken);
+        RunSupervisedAsync(wsl, pidFile => BuildRootJobScript(command, pidFile), output, stopLeftovers: false,
+            cancellationToken);
 
     private static async Task<Models.CommandResult> RunSupervisedAsync(
-        WslService wsl, Func<string, string> buildScript, Action<string> output, CancellationToken cancellationToken)
+        WslService wsl, Func<string, string> buildScript, Action<string> output, bool stopLeftovers,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var pidFile = "/run/dwemerdistro-update-" + Guid.NewGuid().ToString("N") + ".pid";
@@ -81,15 +86,19 @@ internal static class DistroUpdateRunner
         {
             // wsl.exe termination alone does not reliably terminate processes inside the distro.
             using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var cleanup = (cancellationToken.IsCancellationRequested
-                ? $"for attempt in 1 2 3 4 5; do [ -s {pidFile} ] && break; sleep 0.2; done; " : "") +
-                $"if [ -s {pidFile} ]; then " +
-                $"read -r pid < {pidFile}; " +
-                "case \"$pid\" in ''|*[!0-9]*) exit 1;; esac; " +
-                "if kill -0 -- -\"$pid\" 2>/dev/null; then " +
-                "kill -TERM -- -\"$pid\" 2>/dev/null; sleep 1; " +
-                "kill -KILL -- -\"$pid\" 2>/dev/null || true; fi; " +
-                $"rm -f {pidFile}; fi";
+            var cleanup = $"rm -f {pidFile}";
+            if (stopLeftovers || cancellationToken.IsCancellationRequested)
+            {
+                cleanup = (cancellationToken.IsCancellationRequested
+                    ? $"for attempt in 1 2 3 4 5; do [ -s {pidFile} ] && break; sleep 0.2; done; " : "") +
+                    $"if [ -s {pidFile} ]; then " +
+                    $"read -r pid < {pidFile}; " +
+                    "case \"$pid\" in ''|*[!0-9]*) exit 1;; esac; " +
+                    "if kill -0 -- -\"$pid\" 2>/dev/null; then " +
+                    "kill -TERM -- -\"$pid\" 2>/dev/null; sleep 1; " +
+                    "kill -KILL -- -\"$pid\" 2>/dev/null || true; fi; " +
+                    $"rm -f {pidFile}; fi";
+            }
             var cleanupResult = await wsl.RunBashAsync(cleanup, user: "root", loginShell: false,
                 cancellationToken: cleanupTimeout.Token).ConfigureAwait(false);
             if (!cleanupResult.Succeeded)

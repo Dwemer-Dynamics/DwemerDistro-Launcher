@@ -96,7 +96,17 @@ internal sealed class ComponentJobProgress : ObservableObject
     internal bool TerminalChosen { get; private set; }
 
     public ObservableCollection<CompactDistroStep> Steps { get; } = [];
-    public bool IsSetup { get => _isSetup; private set => SetProperty(ref _isSetup, value); }
+    public bool IsSetup
+    {
+        get => _isSetup;
+        private set
+        {
+            if (SetProperty(ref _isSetup, value)) OnPropertyChanged(nameof(ShowsTerminalLink));
+        }
+    }
+
+    /// <summary>The Advanced terminal link belongs to setup only; it means nothing once the job has started.</summary>
+    public bool ShowsTerminalLink => OffersTerminal && IsSetup;
     public bool IsRunning
     {
         get => _isRunning;
@@ -183,6 +193,7 @@ internal sealed class ComponentJobProgress : ObservableObject
     {
         OffersTerminal = true;
         OnPropertyChanged(nameof(OffersTerminal));
+        OnPropertyChanged(nameof(ShowsTerminalLink));
     }
 
     /// <summary>Adds a step; it begins when an output line contains one of its triggers.</summary>

@@ -26,6 +26,12 @@ public partial class ComponentJobWindow : Window
         Tick();
         Closing += OnClosing;
         Closed += (_, _) => _clock.Stop();
+        // The window grows with its steps and details; keep its buttons above the taskbar on small screens.
+        SizeChanged += (_, _) =>
+        {
+            var workArea = SystemParameters.WorkArea;
+            if (Top + ActualHeight > workArea.Bottom) Top = Math.Max(workArea.Top, workArea.Bottom - ActualHeight);
+        };
         Loaded += (_, _) =>
         {
             if (progress.IsSetup) StartButton.Focus();
