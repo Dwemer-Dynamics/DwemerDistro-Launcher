@@ -622,7 +622,8 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         await TrackOperationAsync(async () =>
         {
             // The configure window covers most components; the rest, and the Advanced link, keep the conf.sh menu.
-            var outcome = await _mainWindowViewModel.ConfigureComponentInWindowAsync(definition.Key).ConfigureAwait(true);
+            var outcome = await _mainWindowViewModel.ConfigureComponentInWindowAsync(
+                definition.Key, definition.Title, definition.BasePath, definition.ConfigurationKind).ConfigureAwait(true);
             if (outcome is not (ComponentConfigureOutcome.NotSupported or ComponentConfigureOutcome.Terminal))
             {
                 await RefreshInstalledStatesAsync().ConfigureAwait(true);

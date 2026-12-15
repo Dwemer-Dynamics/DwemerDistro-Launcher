@@ -31,19 +31,33 @@ public sealed partial class MainWindowViewModel
     [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{0,15}\z")]
     private static partial Regex LanguageIdRegex();
 
-    /// <summary>Configures a component in its window; NotSupported means the caller opens its terminal menu.</summary>
-    internal async Task<ComponentConfigureOutcome> ConfigureComponentInWindowAsync(string componentKey)
+    /// <summary>The start scripts or config files a component folder offers, and the one its switch link points at.</summary>
+    internal sealed record LinkedScripts(string Root, string Link, IReadOnlyList<string> Files, string? Current);
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
+    private static partial Regex LinkedFileRegex();
+
+    /// <summary>
+    /// Configures a component in its window; NotSupported means the caller opens its terminal menu. Managed
+    /// components use Core's modes; other installs whose switch is a start-*.sh or config-*.yaml link use those files.
+    /// </summary>
+    internal async Task<ComponentConfigureOutcome> ConfigureComponentInWindowAsync(
+        string componentKey, string title, string basePath, string kind)
     {
-        if (componentKey is "text2vec" or "llamacpp") return ComponentConfigureOutcome.NotSupported;
         if (ActivateRunningComponentJob()) return ComponentConfigureOutcome.Cancelled;
         ComponentModes? modes = null;
+        LinkedScripts? linked = null;
         if (componentKey is not ("audiocpp" or "higgs"))
         {
             modes = await ReadComponentModesAsync(componentKey).ConfigureAwait(true);
-            if (modes is not { Installed: true }) return ComponentConfigureOutcome.NotSupported;
+            if (modes is not { Installed: true })
+            {
+                modes = null;
+                linked = await ReadLinkedScriptsAsync(basePath, kind).ConfigureAwait(true);
+                if (linked is null) return ComponentConfigureOutcome.NotSupported;
+            }
         }
 
-        var title = GetComponentInstallDefinition(componentKey).DisplayName;
         var progress = new ComponentJobProgress(title, $"Configure {title}",
             "Changes apply now. Turning startup off also stops it and frees its memory.", "Apply");
         progress.OfferTerminal();
@@ -57,6 +71,16 @@ public sealed partial class MainWindowViewModel
                 progress.SetOptions(componentKey == "localwhisper" ? "Model and language" : "Run on", fitting.Select(mode =>
                     new ComponentJobOption(mode.Id, DescribeComponentMode(mode.Id),
                         mode.Gpu ? "Uses your NVIDIA GPU." : "No GPU needed.", mode.Id == modes.Recommended)), modes.Current);
+            }
+        }
+        else if (linked is not null)
+        {
+            enabled = linked.Current is not null;
+            if (linked.Files.Count > 1)
+            {
+                progress.SetOptions(linked.Link == "config.yaml" ? "Model and language" : "Run on",
+                    linked.Files.Select(file => new ComponentJobOption(file, DescribeLinkedFile(file), string.Empty, false)),
+                    linked.Current ?? linked.Files[0]);
             }
         }
         else
@@ -102,7 +126,9 @@ public sealed partial class MainWindowViewModel
             return progress.TerminalChosen ? ComponentConfigureOutcome.Terminal : ComponentConfigureOutcome.Cancelled;
         }
 
-        var script = BuildConfigureScript(componentKey, progress, modes, enabled, activeLanguage);
+        var script = linked is null
+            ? BuildConfigureScript(componentKey, progress, modes, enabled, activeLanguage)
+            : BuildLinkedConfigureScript(progress, linked);
         if (script.Length == 0)
         {
             progress.Finish(true, "Nothing changed", "The settings were already as chosen.");
@@ -195,6 +221,77 @@ public sealed partial class MainWindowViewModel
             script.Append("rm -f /home/dwemer/audio.cpp/start.sh\n");
         }
         return changed ? script.ToString() : string.Empty;
+    }
+
+    /// <summary>
+    /// The script for a start-*.sh or config-*.yaml switch: link the chosen file, or remove the link, stop the
+    /// component and write .disabled so a later install keeps it off. Empty when nothing changed.
+    /// </summary>
+    private static string BuildLinkedConfigureScript(ComponentJobProgress progress, LinkedScripts linked)
+    {
+        var file = progress.SelectedOptionId ?? linked.Current ?? linked.Files[0];
+        var link = $"{linked.Root}/{linked.Link}";
+        if (progress.StartWithDistro && file != linked.Current)
+        {
+            progress.AddStep(linked.Current is null ? "Start with DwemerDistro" : "Switch to " + DescribeLinkedFile(file),
+                StartupMarker);
+            return $"set -e\necho '{StartupMarker}'\nrunuser -u dwemer -- ln -sfn {linked.Root}/{file} {link}\n" +
+                $"rm -f {linked.Root}/.disabled\n";
+        }
+        if (progress.StartWithDistro || linked.Current is null) return string.Empty;
+        progress.AddStep("Stop and turn startup off", StartupMarker);
+        return $"set -e\necho '{StartupMarker}'\nrm -f {link}\nrunuser -u dwemer -- touch {linked.Root}/.disabled\n" +
+            $"pkill -u dwemer -f '{linked.Root}/' || true\n";
+    }
+
+    /// <summary>A player-facing name for a switch file, such as start-piper-gpu.sh: "GPU / CUDA".</summary>
+    internal static string DescribeLinkedFile(string file)
+    {
+        var stem = System.IO.Path.GetFileNameWithoutExtension(file);
+        var words = stem.Split('-', StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => word.ToLowerInvariant())
+            .Where(word => word is not ("start" or "config" or "piper" or "audiocpp" or "pockettts"))
+            .ToList();
+        return words.Count == 0 ? "Enabled" : DescribeComponentMode(string.Join('_', words));
+    }
+
+    /// <summary>The folder's switch files, or null when it has none or is not a start-script or config-file component.</summary>
+    private async Task<LinkedScripts?> ReadLinkedScriptsAsync(string basePath, string kind)
+    {
+        var (link, pattern) = kind switch
+        {
+            "whisper" => ("config.yaml", "config-*.yaml"),
+            "start" or "omnivoice" => ("start.sh", "start-*.sh"),
+            _ => ((string?)null, (string?)null)
+        };
+        if (link is null || !basePath.StartsWith("/home/dwemer/", StringComparison.Ordinal)) return null;
+        var script = $$"""
+            python3 - <<'PY'
+            import json, os, pathlib
+            base = pathlib.Path('{{basePath}}')
+            files = sorted(p.name for p in base.glob('{{pattern}}') if p.is_file() and not p.is_symlink())
+            link = base / '{{link}}'
+            current = os.path.basename(os.path.realpath(link)) if link.is_symlink() and link.exists() else None
+            print(json.dumps({'files': files, 'current': current}))
+            PY
+            """;
+        var result = await _wsl.RunBashAsync(script, user: LauncherConstants.DistroUser, loginShell: false).ConfigureAwait(true);
+        if (!result.Succeeded) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(result.StandardOutput);
+            var files = document.RootElement.GetProperty("files").EnumerateArray()
+                .Select(file => file.GetString()!)
+                .Where(file => LinkedFileRegex().IsMatch(file))
+                .ToList();
+            var current = document.RootElement.GetProperty("current").GetString();
+            if (files.Count == 0) return null;
+            return new LinkedScripts(basePath, link, files, current is not null && files.Contains(current) ? current : null);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Fills the OmniVoice language list from its language profiles; returns the active language id.</summary>
