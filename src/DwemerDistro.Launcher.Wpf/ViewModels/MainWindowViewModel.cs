@@ -158,8 +158,7 @@ npm cache clean --force || echo "CHIM-MCP installed, but the npm download cache 
 
 npm run build
 test -f dist/index.js
-echo 1 > /home/dwemer/.mcp_enabled
-echo "CHIM-MCP installed and enabled."
+echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to start it anyway: touch /home/dwemer/.chim_mcp_autostart"
 """;
 
     private readonly Dispatcher _dispatcher;
