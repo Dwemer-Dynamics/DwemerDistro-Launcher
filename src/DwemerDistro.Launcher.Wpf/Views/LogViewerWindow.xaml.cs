@@ -60,7 +60,7 @@ public partial class LogViewerWindow : Window
             foreach (var line in text.Split('\n'))
             {
                 if (line.Length == 0) continue;
-                _lines.Enqueue(line.TrimEnd('\r'));
+                _lines.Enqueue(ViewModels.MainWindowViewModel.RemoveAnsiEscapeSequences(line.TrimEnd('\r')));
                 while (_lines.Count > MaxLines) _lines.Dequeue();
             }
             if (_flushQueued) return;
