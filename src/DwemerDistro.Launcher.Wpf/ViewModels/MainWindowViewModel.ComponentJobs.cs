@@ -166,7 +166,7 @@ public sealed partial class MainWindowViewModel
 
             var job = managed
                 ? ManagedWindowDefinition(componentKey, definition.DisplayName, progress.SelectedOptionId!, progress.StartWithDistro,
-                    modes!.Root)
+                    modes!.Root, wasOff: modes.Installed && !modes.Enabled)
                 : CoreInstallerWindowDefinition(definition, progress.SelectedOptionId, progress.StartWithDistro);
             AddInstallSteps(progress, managed);
             LauncherLogService.Operation($"START component installer (window): {definition.DisplayName}; log {definition.LogPath}");
@@ -276,8 +276,10 @@ public sealed partial class MainWindowViewModel
     /// <summary>Brings a running job's window back instead of starting a second job; true when one is running.</summary>
     private bool ActivateRunningComponentJob()
     {
-        if (_componentJob is not { IsRunning: true }) return false;
-        ShowComponentJob(_componentJob);
+        var open = _componentJob is { IsRunning: true } ||
+                   _componentJob is { IsSetup: true } && _componentJobWindow is { IsClosed: false };
+        if (!open) return false;
+        ShowComponentJob(_componentJob!);
         return true;
     }
 
@@ -357,11 +359,13 @@ public sealed partial class MainWindowViewModel
     /// only when the player asks, so it never starts a service they turned off.
     /// </summary>
     private static ComponentInstallDefinition ManagedWindowDefinition(
-        string componentKey, string displayName, string mode, bool startWithDistro, string root)
+        string componentKey, string displayName, string mode, bool startWithDistro, string root, bool wasOff)
     {
         var managed = ManagedComponentInstallDefinition(componentKey, displayName);
+        // An install that was off stays off through the update, however it was turned off; switch it on when asked.
+        var enableTest = wasOff ? "true" : $"[ -e {root}/.disabled ]";
         var startup = startWithDistro
-            ? $"if [ -e {root}/.disabled ]; then /usr/local/bin/ddistro_component enable {componentKey} || status=$?; fi"
+            ? $"if {enableTest}; then /usr/local/bin/ddistro_component enable {componentKey} || status=$?; fi"
             : $"/usr/local/bin/ddistro_component disable {componentKey} || status=$?";
         var script = NormalizeNewlines(managed.InstallScript)
             .Replace($"/usr/local/bin/ddistro_component update {componentKey}\n",

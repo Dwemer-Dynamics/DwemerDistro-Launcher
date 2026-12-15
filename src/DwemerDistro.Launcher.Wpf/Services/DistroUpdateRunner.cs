@@ -85,7 +85,7 @@ internal static class DistroUpdateRunner
         finally
         {
             // wsl.exe termination alone does not reliably terminate processes inside the distro.
-            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var cleanup = $"rm -f {pidFile}";
             if (stopLeftovers || cancellationToken.IsCancellationRequested)
             {
@@ -95,7 +95,9 @@ internal static class DistroUpdateRunner
                     $"read -r pid < {pidFile}; " +
                     "case \"$pid\" in ''|*[!0-9]*) exit 1;; esac; " +
                     "if kill -0 -- -\"$pid\" 2>/dev/null; then " +
-                    "kill -TERM -- -\"$pid\" 2>/dev/null; sleep 1; " +
+                    // Up to 10 s after SIGTERM, so an install can put its previous receipt back before SIGKILL.
+                    "kill -TERM -- -\"$pid\" 2>/dev/null; " +
+                    "for wait in 1 2 3 4 5 6 7 8 9 10; do kill -0 -- -\"$pid\" 2>/dev/null || break; sleep 1; done; " +
                     "kill -KILL -- -\"$pid\" 2>/dev/null || true; fi; " +
                     $"rm -f {pidFile}; fi";
             }

@@ -34,7 +34,7 @@ public partial class ComponentJobWindow : Window
         };
         Loaded += (_, _) =>
         {
-            if (progress.IsSetup) StartButton.Focus();
+            if (progress.IsSetup) CancelButton.Focus();
             else if (progress.IsFinished) CloseButton.Focus();
             else HideButton.Focus();
         };

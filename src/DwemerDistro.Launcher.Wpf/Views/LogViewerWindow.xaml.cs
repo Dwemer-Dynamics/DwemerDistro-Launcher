@@ -11,6 +11,9 @@ namespace DwemerDistro.Launcher.Wpf.Views;
 public partial class LogViewerWindow : Window
 {
     private const int MaxLines = 2000;
+    /// <summary>The process name every viewer's tail runs under, so shutdown can stop the ones still open.</summary>
+    internal const string TailProcessName = "dwemerdistro-logviewer";
+    private static int s_openCount;
     private readonly Queue<string> _lines = new();
     private readonly CancellationTokenSource _cancellation = new();
     private bool _flushQueued;
@@ -21,13 +24,19 @@ public partial class LogViewerWindow : Window
         Title = title;
         HeadingText.Text = title;
         SourceText.Text = source;
-        Closed += (_, _) => _cancellation.Cancel();
+        Closed += (_, _) =>
+        {
+            Interlocked.Decrement(ref s_openCount);
+            _cancellation.Cancel();
+        };
     }
 
     /// <summary>Opens a viewer that runs <paramref name="tailCommand"/> as root and shows its output.</summary>
     internal static void Open(WslService wsl, string title, string source, string tailCommand)
     {
         var window = new LogViewerWindow(title, source);
+        Interlocked.Increment(ref s_openCount);
+        tailCommand = tailCommand.Replace("exec tail ", $"exec -a {TailProcessName} tail ", StringComparison.Ordinal);
         if (System.Windows.Application.Current?.MainWindow is { IsVisible: true } owner) window.Owner = owner;
         else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         window.Show();
@@ -40,7 +49,12 @@ public partial class LogViewerWindow : Window
         try
         {
             var result = await DistroUpdateRunner.RunRootJobAsync(wsl, tailCommand, Append, _cancellation.Token);
-            StatusText.Text = result.Succeeded ? "Ended" : "The log could not be read.";
+            StatusText.Text = result.ExitCode switch
+            {
+                0 => "Ended",
+                124 => "Stopped after 3 hours. Open the log again to keep following.",
+                _ => "The log could not be read."
+            };
         }
         catch (OperationCanceledException)
         {
@@ -80,6 +94,9 @@ public partial class LogViewerWindow : Window
         LogBox.Text = builder.ToString();
         if (FollowBox.IsChecked == true) LogBox.ScrollToEnd();
     }
+
+    /// <summary>True while any log viewer is open, so launcher shutdown knows to stop their tails.</summary>
+    internal static bool AnyOpen => Volatile.Read(ref s_openCount) > 0;
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
