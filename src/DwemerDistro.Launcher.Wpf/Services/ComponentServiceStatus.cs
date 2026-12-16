@@ -68,7 +68,7 @@ public static class ComponentServiceStatus
 {
     public const string ArtworkRoot = "pack://application:,,,/DwemerDistro;component/Assets/";
 
-    /// <summary>Fixed belt order: the Components page's card order (TTS, STT, then services).</summary>
+    /// <summary>Fixed belt order: the Components page's card order (TTS, STT, music, then services).</summary>
     public static readonly IReadOnlyList<ComponentServiceDefinition> Services =
     [
         new("audiocpp", "Pocket-TTS (GPU / audio.cpp)", "component-pocket-tts.png", 8086, ComponentHealthCheck.AudioCppModels),
@@ -82,6 +82,7 @@ public static class ComponentServiceStatus
         new("pipertts", "Piper-TTS", "component-piper.png", 5000, ComponentHealthCheck.PortOnly),
         new("parakeet", "Parakeet STT", "component-parakeet.png", 8022, ComponentHealthCheck.PortOnly),
         new("localwhisper", "LocalWhisper", "component-whisper.png", 9876, ComponentHealthCheck.PortOnly),
+        new("acestep", "ACE-Step music", "component-acestep.png", 8026, ComponentHealthCheck.PortOnly),
         new("lmstudio", "LM Studio", "component-lmstudio.png", 1234, ComponentHealthCheck.LmStudioApi),
         new("minime", "Minime and TXT2VEC", "DwemerDistro.png", 8082, ComponentHealthCheck.PortOnly),
     ];

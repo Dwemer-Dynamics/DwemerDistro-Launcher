@@ -37,6 +37,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         new("minime", "Minime and TXT2VEC", "/home/dwemer/minime-t5", "/home/dwemer/minime-t5/conf.sh", "start"),
         new("pipertts", "Piper-TTS", "/home/dwemer/piper", "/home/dwemer/piper/conf.sh", "start"),
         new("parakeet", "Parakeet STT", "/home/dwemer/parakeet-api-server", "/home/dwemer/parakeet-api-server/conf.sh", "start"),
+        new("acestep", "ACE-Step music", "/home/dwemer/ace-step", "/home/dwemer/ace-step/conf.sh", "start"),
         new("higgs", "Higgs TTS 3", "/home/dwemer/higgs-tts", "/home/dwemer/higgs-tts/conf.sh", "higgs"),
         new("chatterbox", "Chatterbox", "/home/dwemer/chatterbox", "/home/dwemer/chatterbox/conf.sh", "start"),
         new("audiocpp", "Pocket-TTS (GPU / audio.cpp)", "/home/dwemer/audio.cpp", "/home/dwemer/audio.cpp/conf.sh", "start"),
@@ -1365,6 +1366,23 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 tertiaryActionCommand: CreateUninstallCommand("localwhisper"),
                 artwork: "component-whisper.png",
                 port: 9876)));
+
+        sections.Add(CreateSection(
+            "Music",
+            allItems,
+            CreateItem(
+                key: "acestep",
+                title: "ACE-Step music",
+                description: "Local song generation for CHIM bards. Choose ACE-Step in CHIM's music connectors.",
+                primaryCommand: CreateInstallCommand("acestep"),
+                supportsNvidiaCuda: true,
+                secondaryActionText: "View Logs",
+                secondaryActionCommand: _mainWindowViewModel.ViewAceStepLogsCommand,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("acestep"),
+                artwork: "component-acestep.png",
+                details: ["Needs an NVIDIA GPU. Downloads about 9.4 GB of models and uses about 7 GB of VRAM while it sings."],
+                port: 8026)));
 
         // Core, local language model, and service-extension components share one Services section.
         sections.Add(CreateSection(

@@ -344,6 +344,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         ViewPiperLogsCommand = new RelayCommand(() => OpenLogViewer("Piper-TTS log", "/home/dwemer/piper/log.txt"), CanAccessDistro);
         ViewLocalWhisperLogsCommand = new RelayCommand(() => OpenLogViewer("LocalWhisper log", "/home/dwemer/remote-faster-whisper/log.txt"), CanAccessDistro);
         ViewParakeetLogsCommand = new RelayCommand(() => OpenLogViewer("Parakeet log", "/home/dwemer/parakeet-api-server/log.txt"), CanAccessDistro);
+        ViewAceStepLogsCommand = new RelayCommand(() => OpenLogViewer("ACE-Step log", "/home/dwemer/ace-step/log.txt"), CanAccessDistro);
         ViewApacheLogsCommand = new RelayCommand(() => OpenLogViewer("Apache error log", "/var/log/apache2/error.log"), CanAccessDistro);
         FixWslDnsCommand = new AsyncRelayCommand(FixWslDnsAsync, () => !_systemUpgradeBlocksWrites && CanStartExclusiveDistroOperation());
         DistroDoctorCommand = new RelayCommand(OpenDistroDoctorWindow, CanWriteDistro);
@@ -921,6 +922,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand ViewPiperLogsCommand { get; }
     public RelayCommand ViewLocalWhisperLogsCommand { get; }
     public RelayCommand ViewParakeetLogsCommand { get; }
+    public RelayCommand ViewAceStepLogsCommand { get; }
     public RelayCommand ViewApacheLogsCommand { get; }
     public AsyncRelayCommand FixWslDnsCommand { get; }
     public RelayCommand DistroDoctorCommand { get; }
@@ -2473,6 +2475,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         ViewPiperLogsCommand?.RaiseCanExecuteChanged();
         ViewLocalWhisperLogsCommand?.RaiseCanExecuteChanged();
         ViewParakeetLogsCommand?.RaiseCanExecuteChanged();
+        ViewAceStepLogsCommand?.RaiseCanExecuteChanged();
         ViewApacheLogsCommand?.RaiseCanExecuteChanged();
         DistroDoctorCommand?.RaiseCanExecuteChanged();
         OpenCudaConfigCommand?.RaiseCanExecuteChanged();
@@ -4154,7 +4157,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             ("Piper", "/home/dwemer/piper/log.txt"),
             ("Mimic3", "/home/dwemer/mimic3/log.txt"),
             ("LocalWhisper", "/home/dwemer/remote-faster-whisper/log.txt"),
-            ("Parakeet", "/home/dwemer/parakeet-api-server/log.txt")
+            ("Parakeet", "/home/dwemer/parakeet-api-server/log.txt"),
+            ("ACE-Step", "/home/dwemer/ace-step/log.txt")
         };
 
         foreach (var (name, path) in logFiles)
@@ -7351,6 +7355,12 @@ fi
                 bash ./ddistro_install.sh
                 """,
                 "[ -x /home/dwemer/parakeet-api-server/venv/bin/python ]"),
+            // Only Core installs ACE-Step; an older Core has no installer for it.
+            "acestep" => new(
+                "acestep",
+                "ACE-Step music",
+                "echo 'Update DwemerDistro to install ACE-Step music.'; exit 23",
+                "[ -x /home/dwemer/ace-step/venv/bin/python ]"),
             "localwhisper" => new(
                 "localwhisper",
                 "LocalWhisper",
