@@ -27,6 +27,13 @@ internal static class ModChangelogService
     };
 
     /// <summary>
+    /// The release tag a server version maps to ("v3.5.1", or "v3.5.1-beta" on Beta), or null when the version is
+    /// not a plain version number. Parsing keeps the WSL-reported text out of the URL.
+    /// </summary>
+    internal static string? ReleaseTagFor(string? version, bool beta) =>
+        Version.TryParse(version?.Trim(), out var parsed) ? $"v{parsed}{(beta ? "-beta" : string.Empty)}" : null;
+
+    /// <summary>
     /// The newest normal release, or for <paramref name="beta"/> the newest pre-release. A beta channel without any
     /// pre-release shows the newest normal release instead. Null when the repository has no published release.
     /// </summary>

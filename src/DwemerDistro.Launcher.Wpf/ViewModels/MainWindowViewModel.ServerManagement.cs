@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Windows;
 using DwemerDistro.Launcher.Wpf.Models;
 using DwemerDistro.Launcher.Wpf.Services;
@@ -835,6 +836,58 @@ public sealed partial class MainWindowViewModel
         }
 
         window.Show();
+    }
+
+    /// <summary>
+    /// Opens the GitHub release that matches a server just updated to a new version or release: the exact
+    /// version tag, else the newest release on that channel, else the release list. Failures only log.
+    /// </summary>
+    private async Task OpenUpdatedReleasePageAsync(string modKey, string? version, bool beta, CancellationToken cancellationToken)
+    {
+        if (ModChangelogService.RepositoryFor(modKey) is not { } repository)
+        {
+            return;
+        }
+
+        string? url = null;
+        if (ModChangelogService.ReleaseTagFor(version, beta) is { } tag)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/releases/tags/{tag}");
+            request.Headers.UserAgent.ParseAdd("DwemerDistro-Launcher/" + LauncherConstants.LauncherVersion);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                url = $"https://github.com/{repository}/releases/tag/{tag}";
+            }
+        }
+
+        if (url is null)
+        {
+            try
+            {
+                url = (await ModChangelogService.GetAsync(_httpClient, repository, beta, cancellationToken).ConfigureAwait(false))?.Url;
+            }
+            catch (HttpRequestException)
+            {
+                // GitHub limiting requests is not worth a warning; the release list below still opens.
+            }
+        }
+
+        if (url is null || !url.StartsWith("https://github.com/", StringComparison.Ordinal))
+        {
+            url = $"https://github.com/{repository}/releases";
+        }
+
+        AppendLog($"Opening the {modKey} release notes: {url}{Environment.NewLine}");
+        try
+        {
+            _processRunner.OpenExternalUrl(url);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Could not open the {modKey} release notes: {ex.Message}{Environment.NewLine}", "yellow");
+        }
     }
 
     /// <summary>
