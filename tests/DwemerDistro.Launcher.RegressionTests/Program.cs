@@ -8565,11 +8565,11 @@ finally
                     Interlocked.Increment(ref statusChecks);
                     return Task.FromResult(new ClaudeCodeStatus(ClaudeCodeState.Ready, Path.Combine(vmRoot, "missing-claude.exe"), new Version(2, 1, 284), "claude.ai"));
                 }, new ProcessRunner());
-            Assert(claudeVm.Providers.Select(p => p.Id).SequenceEqual(new[] { "chatgpt", "claude", "openrouter", "antigravity" }) && !claudeVm.Providers[2].IsAvailable && !claudeVm.IsClaude,
-                "The provider picker lists ChatGPT (default), Claude, OpenRouter and Antigravity; OpenRouter is not available yet.");
-            claudeVm.SelectedProvider = claudeVm.Providers[2];
+            Assert(claudeVm.Providers.Select(p => p.Id).SequenceEqual(new[] { "claude", "chatgpt", "antigravity", "openrouter" }) && !claudeVm.Providers[3].IsAvailable && !claudeVm.IsClaude,
+                "The provider picker lists Claude, ChatGPT (default), Antigravity and OpenRouter; OpenRouter is not available yet.");
+            claudeVm.SelectedProvider = claudeVm.Providers[3];
             Assert(!claudeVm.IsClaude && claudeVm.SelectedProvider.Id == "chatgpt", "OpenRouter cannot be chosen until its backend exists.");
-            claudeVm.SelectedProvider = claudeVm.Providers[1];
+            claudeVm.SelectedProvider = claudeVm.Providers[0];
             Assert(claudeVm.IsClaude && claudeVm.Models.Select(m => m.Id).SequenceEqual(new[] { "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5" })
                 && claudeVm.SelectedModel?.Id == "claude-sonnet-5-5", "Claude offers exactly the three model presets, Sonnet by default.");
 
@@ -8757,7 +8757,7 @@ finally
             var reopenedVm = new AssistantViewModel(reopenedCli, new FakeAssistantHost(claudeInstallation), codexStore, null, claudeStore, chats,
                 _ => Task.FromResult(new ClaudeCodeStatus(ClaudeCodeState.Ready, Path.Combine(vmRoot, "missing-claude.exe"), new Version(2, 1, 284), "claude.ai")),
                 new ProcessRunner());
-            reopenedVm.SelectedProvider = reopenedVm.Providers[1];
+            reopenedVm.SelectedProvider = reopenedVm.Providers[0];
             Assert(reopenedVm.SelectedModel?.Id == "claude-sonnet-5-5", "The picker starts at the default before the chat is opened.");
             await reopenedVm.ConnectAsync();
             lock (claudeBridge.Requests) Assert(claudeBridge.Requests.Contains("ddistro/external/thread/resume:" + claudeThread), "The saved Claude chat is resumed.");
@@ -8838,9 +8838,9 @@ finally
             var orHost = new FakeAssistantHost(orInstallation);
             AssistantViewModel NewVm(FakeAssistantCli cli) => new(cli, orHost, codexStore, null, null, null, null, null, openRouterStore, orChats, ReadKeys);
             var orVm = NewVm(orCli);
-            Assert(orVm.Providers[2] is { Id: "openrouter", IsAvailable: true, Label: "OpenRouter" } && !orVm.IsOpenRouter && keyReads == 0,
+            Assert(orVm.Providers[3] is { Id: "openrouter", IsAvailable: true, Label: "OpenRouter" } && !orVm.IsOpenRouter && keyReads == 0,
                 "OpenRouter is offered when its stores and key source exist; nothing is read before Connect.");
-            orVm.SelectedProvider = orVm.Providers[2];
+            orVm.SelectedProvider = orVm.Providers[3];
             Assert(orVm.IsOpenRouter && !orVm.IsChatGptSignInShown && orVm.Models.Select(m => m.Id).SequenceEqual(new[]
                        { "z-ai/glm-5.3", "openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5" }) && orVm.SelectedModel?.Id == "z-ai/glm-5.3",
                 "OpenRouter offers exactly Core's three fixed presets, GLM 5.3 by default and no Gemma, and no ChatGPT sign-in.");
@@ -8984,7 +8984,7 @@ finally
                 && orVm.OpenRouterConnectionText == "Connected", "Reconnect reads key metadata again before the chat's saved key is shown Connected.");
             orVm.DisconnectCommand.Execute(null);
             await WaitUntilAsync(() => orVm.CanSwitchProvider && !orVm.DisconnectCommand.CanExecute(null));
-            orVm.SelectedProvider = orVm.Providers[0];
+            orVm.SelectedProvider = orVm.Providers[1];
             await WaitUntilAsync(() => !orVm.IsOpenRouter);
             Assert(File.ReadAllBytes(codexStore.StatePath).SequenceEqual(codexBytes) && openRouterStore.Load()?.ThreadId == orThread,
                 "Switching back to ChatGPT keeps both references; task.json is byte-for-byte unchanged.");
@@ -8999,7 +8999,7 @@ finally
             var reopenCli = new FakeAssistantCli(orBridge, "99999999-8888-7777-6666-555555555555") { Script = orCli.Script };
             orChats.Save(orChats.Load(orThread)! with { Model = "google/gemma-4-31b-it" });
             var reopenVm = NewVm(reopenCli);
-            reopenVm.SelectedProvider = reopenVm.Providers[2];
+            reopenVm.SelectedProvider = reopenVm.Providers[3];
             await WaitUntilAsync(() => reopenVm.IsOpenRouter);
             await reopenVm.ConnectAsync();
             await WaitUntilAsync(() => TranscriptSnapshot(reopenVm).Any(item => item.Text == "All good."));
@@ -9019,7 +9019,7 @@ finally
             orChats.Delete(orThread);
             var lostCli = new FakeAssistantCli(orBridge, "99999999-8888-7777-6666-555555555555") { Script = orCli.Script };
             var lostVm = NewVm(lostCli);
-            lostVm.SelectedProvider = lostVm.Providers[2];
+            lostVm.SelectedProvider = lostVm.Providers[3];
             await WaitUntilAsync(() => lostVm.IsOpenRouter);
             await lostVm.ConnectAsync();
             await WaitUntilAsync(() => TranscriptSnapshot(lostVm).Any(item => item.Text == "All good."));

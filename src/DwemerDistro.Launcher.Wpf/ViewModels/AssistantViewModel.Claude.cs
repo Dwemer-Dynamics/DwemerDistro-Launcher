@@ -102,16 +102,17 @@ public sealed partial class AssistantViewModel
 
     private void InitializeProviders()
     {
-        Providers.Add(new AssistantProviderOption(ChatGptProviderId, "ChatGPT", true, string.Empty));
         Providers.Add(new AssistantProviderOption(ClaudeProviderId, "Claude", _claudeStore is not null && _claudeStatus is not null && _claudeRunner is not null,
             "Claude is not available in this launcher build."));
-        Providers.Add(new AssistantProviderOption(OpenRouterProviderId, "OpenRouter",
-            _openRouterStore is not null && _openRouterChats is not null && _openRouterKeySource is not null,
-            "OpenRouter is not available in this launcher build."));
+        Providers.Add(new AssistantProviderOption(ChatGptProviderId, "ChatGPT", true, string.Empty));
         Providers.Add(new AssistantProviderOption(AntigravityProviderId, "Antigravity",
             _antigravityStore is not null && _antigravityChats is not null && _antigravityStatus is not null && _claudeRunner is not null,
             "Antigravity is not available in this launcher build."));
-        _selectedProvider = Providers[0];
+        Providers.Add(new AssistantProviderOption(OpenRouterProviderId, "OpenRouter",
+            _openRouterStore is not null && _openRouterChats is not null && _openRouterKeySource is not null,
+            "OpenRouter is not available in this launcher build."));
+        // ChatGPT stays the default; the list order is only how the picker shows them.
+        _selectedProvider = Providers.First(option => option.Id == ChatGptProviderId);
     }
 
     private async Task SwitchProviderAsync(AssistantProviderOption option)
