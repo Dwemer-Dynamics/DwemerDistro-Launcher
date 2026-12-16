@@ -8565,8 +8565,8 @@ finally
                     Interlocked.Increment(ref statusChecks);
                     return Task.FromResult(new ClaudeCodeStatus(ClaudeCodeState.Ready, Path.Combine(vmRoot, "missing-claude.exe"), new Version(2, 1, 284), "claude.ai"));
                 }, new ProcessRunner());
-            Assert(claudeVm.Providers.Select(p => p.Id).SequenceEqual(new[] { "chatgpt", "claude", "openrouter" }) && !claudeVm.Providers[2].IsAvailable && !claudeVm.IsClaude,
-                "The provider picker lists ChatGPT (default), Claude, and OpenRouter as not available yet.");
+            Assert(claudeVm.Providers.Select(p => p.Id).SequenceEqual(new[] { "chatgpt", "claude", "openrouter", "antigravity" }) && !claudeVm.Providers[2].IsAvailable && !claudeVm.IsClaude,
+                "The provider picker lists ChatGPT (default), Claude, OpenRouter and Antigravity; OpenRouter is not available yet.");
             claudeVm.SelectedProvider = claudeVm.Providers[2];
             Assert(!claudeVm.IsClaude && claudeVm.SelectedProvider.Id == "chatgpt", "OpenRouter cannot be chosen until its backend exists.");
             claudeVm.SelectedProvider = claudeVm.Providers[1];

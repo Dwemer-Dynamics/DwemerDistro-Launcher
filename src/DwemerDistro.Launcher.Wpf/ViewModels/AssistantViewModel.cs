@@ -528,14 +528,16 @@ public sealed partial class AssistantViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// Claude is offered only when its reference store, chat store, readiness check and process runner are all given;
-    /// otherwise the picker lists it as unavailable.
+    /// otherwise the picker lists it as unavailable. Antigravity likewise needs its own three and the same runner.
     /// </remarks>
     public AssistantViewModel(IAssistantCli cli, IAssistantHost host, IAssistantStateStore store, IAssistantCatalogStore? catalog = null,
         IAssistantStateStore? claudeStore = null, ClaudeChatStore? claudeChats = null,
         Func<CancellationToken, Task<ClaudeCodeStatus>>? claudeStatus = null, ProcessRunner? claudeRunner = null,
         IAssistantStateStore? openRouterStore = null, OpenRouterChatStore? openRouterChats = null,
         Func<CancellationToken, Task<ApiKeysResult>>? openRouterKeys = null,
-        IAssistantConnectionPreferenceStore? connectionPreference = null)
+        IAssistantConnectionPreferenceStore? connectionPreference = null,
+        IAssistantStateStore? antigravityStore = null, ClaudeChatStore? antigravityChats = null,
+        Func<CancellationToken, Task<ClaudeCodeStatus>>? antigravityStatus = null)
     {
         _cli = cli;
         _connectionPreferenceStore = connectionPreference;
@@ -547,6 +549,9 @@ public sealed partial class AssistantViewModel : ObservableObject
         _claudeChats = claudeChats;
         _claudeStatus = claudeStatus;
         _claudeRunner = claudeRunner;
+        _antigravityStore = antigravityStore;
+        _antigravityChats = antigravityChats;
+        _antigravityStatus = antigravityStatus;
         _openRouterStore = openRouterStore;
         _openRouterChats = openRouterChats;
         _openRouterKeySource = openRouterKeys;
@@ -1274,8 +1279,8 @@ public sealed partial class AssistantViewModel : ObservableObject
                 if (_isShutDown) return;
             }
 
-            // Claude needs Core's external engine and a ready local Claude Code; it never waits on a ChatGPT account.
-            if (IsClaude && !await CheckClaudeReadyAsync(capabilities.Data)) return;
+            // Claude and Antigravity need Core's external engine and a ready local CLI; they never wait on a ChatGPT account.
+            if (IsLocalCli && !await CheckClaudeReadyAsync(capabilities.Data)) return;
             // OpenRouter needs Core's external engine with OpenRouter; its key is chosen from API Keys once the chat is open.
             if (IsOpenRouter && !CheckOpenRouterOffered(capabilities.Data)) return;
 
@@ -1315,8 +1320,9 @@ public sealed partial class AssistantViewModel : ObservableObject
             var provider = AssistantCliService.GetString(agent.Data, "provider");
             var version = AssistantCliService.GetString(agent.Data, "version");
             var reason = DescribeAgentReason(AssistantCliService.GetString(agent.Data, "reason"));
-            _provider = IsClaude ? ClaudeCatalogProvider : IsOpenRouter ? OpenRouterCatalogProvider : provider.Length > 0 ? provider : CodexCatalogProvider;
-            ProviderText = IsClaude ? "Claude" : IsOpenRouter ? "OpenRouter"
+            _provider = IsClaude ? ClaudeCatalogProvider : IsAntigravity ? AntigravityCatalogProvider : IsOpenRouter ? OpenRouterCatalogProvider
+                : provider.Length > 0 ? provider : CodexCatalogProvider;
+            ProviderText = IsClaude ? "Claude" : IsAntigravity ? "Antigravity" : IsOpenRouter ? "OpenRouter"
                 : (provider.Length > 0 ? provider : "Codex") + (version.Length > 0 ? " " + version : string.Empty);
             if (!AssistantCliService.GetBool(agent.Data, "installed"))
             {
@@ -1693,7 +1699,7 @@ public sealed partial class AssistantViewModel : ObservableObject
             if (IsExternalEngine && initialize["capabilities"] is JsonObject engineCapabilities) engineCapabilities["ddistroEngine"] = ExternalEngine;
             await client.RequestAsync("initialize", initialize, RpcTimeout);
             await client.NotifyAsync("initialized", null);
-            if (IsClaude) await StartClaudeSessionAsync(client);
+            if (IsLocalCli) await StartClaudeSessionAsync(client);
             else if (IsOpenRouter) await StartOpenRouterSessionAsync(client);
             else await RefreshAccountAsync(client);
         }
@@ -3417,9 +3423,9 @@ public sealed partial class AssistantViewModel : ObservableObject
             var input = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = context });
             if (text.Length > 0) input.Add(new JsonObject { ["type"] = "text", ["text"] = text });
             foreach (var attachment in attachments ?? []) input.Add(attachment.ToInput());
-            if (IsClaude)
+            if (IsLocalCli)
             {
-                // Claude reads the same input on stdin; the same size bound keeps a turn's memory use predictable.
+                // Claude and Antigravity read the same input on stdin; the same size bound keeps a turn's memory use predictable.
                 if (attachments is { Count: > 0 } && Encoding.UTF8.GetByteCount(input.ToJsonString()) > AssistantAttachments.MaxTurnWireBytes)
                 {
                     AddSystem("The message was not sent: with its attachments it is too large. Remove an attachment and send again.");
@@ -3494,7 +3500,7 @@ public sealed partial class AssistantViewModel : ObservableObject
 
     private string UnconfirmedTurnText =>
         "DwemerDistro did not confirm this message in time. It may still be queued or running, and nothing was retried. "
-        + (IsClaude ? "If it starts late, Claude Code is not run for it. "
+        + (IsLocalCli ? $"If it starts late, {LocalCliName} is not run for it. "
             : IsOpenRouter ? string.Empty : "If it never finishes, Disconnect ends it. ")
         + "Wait for it or press Stop.";
 
@@ -3505,12 +3511,12 @@ public sealed partial class AssistantViewModel : ObservableObject
     internal void OnUnconfirmedTurnStarted(CodexAppServerClient client, string threadId, string turnId)
     {
         if (!ReferenceEquals(_client, client) || threadId != _threadId) return;
-        if (!IsClaude)
+        if (!IsLocalCli)
         {
             if (State == AssistantState.Streaming) StatusDetail = "DwemerDistro started the message.";
             return;
         }
-        AddSystem("DwemerDistro started this message after the launcher stopped waiting. Claude Code was not run for it and nothing was retried.");
+        AddSystem($"DwemerDistro started this message after the launcher stopped waiting. {LocalCliName} was not run for it and nothing was retried.");
         _ = EndExternalTurnAsync(client, threadId, turnId, "failed");
     }
 
@@ -3544,7 +3550,7 @@ public sealed partial class AssistantViewModel : ObservableObject
             if (_turns is not { } turns) return;
             StatusDetail = "Stopping the response…";
             // Claude's process and relay end first, so no further tool call reaches Core; Core's interrupt then ends the turn.
-            if (IsClaude) StopClaudeProcess();
+            if (IsLocalCli) StopClaudeProcess();
             await turns.StopAsync();
         }
         finally
@@ -4252,7 +4258,7 @@ public sealed partial class AssistantViewModel : ObservableObject
 
     /// <summary>The newest user and assistant messages shown, oldest first and bounded; launcher notes stay behind.</summary>
     internal static IReadOnlyList<string> CarryForward(IEnumerable<AssistantTranscriptItem> transcript) =>
-        transcript.Where(item => item.Role is "You" or "Codex" or ClaudeRole or OpenRouterRole && item.Text.Trim().Length > 0)
+        transcript.Where(item => item.Role is "You" or "Codex" or ClaudeRole or AntigravityRole or OpenRouterRole && item.Text.Trim().Length > 0)
             .TakeLast(MaxCarriedMessages)
             .Select(item => (item.Role == "You" ? "User: " : "Assistant: ") + Shorten(item.Text.Trim(), MaxCarriedMessageChars))
             .ToList();
@@ -4972,16 +4978,16 @@ public sealed partial class AssistantViewModel : ObservableObject
         ExportStatus = "Exporting the whole chat page by page… Cancel stops it and writes nothing.";
         try
         {
-            if (IsClaude)
+            if (IsLocalCli)
             {
-                // Core keeps no Claude transcript; the launcher's local copy of the open chat is what is exported.
+                // Core keeps no Claude or Antigravity transcript; the launcher's local copy of the open chat is what is exported.
                 SaveClaudeChat();
                 var partial = _claudeChat?.Partial == true;
-                var markdown = BuildClaudeExport(title, _claudeChat?.Messages ?? [], DateTimeOffset.UtcNow, partial);
+                var markdown = BuildClaudeExport(title, _claudeChat?.Messages ?? [], DateTimeOffset.UtcNow, partial, LocalProviderName);
                 await File.WriteAllTextAsync(path, markdown, new UTF8Encoding(false), CancellationToken.None);
                 ExportStatus = (partial
-                    ? $"Exported the part of this Claude chat the launcher kept locally (at most the newest {ClaudeChat.MaxMessages} messages; long ones shortened). "
-                    : "Exported this Claude chat from the launcher's local copy. ") + "Saved to " + path + ".";
+                    ? $"Exported the part of this {LocalProviderName} chat the launcher kept locally (at most the newest {ClaudeChat.MaxMessages} messages; long ones shortened). "
+                    : $"Exported this {LocalProviderName} chat from the launcher's local copy. ") + "Saved to " + path + ".";
                 return;
             }
             var result = await AssistantChatExport.BuildAsync((method, parameters, token) => client.RequestAsync(method, parameters, RpcTimeout, token),
@@ -5057,7 +5063,7 @@ public sealed partial class AssistantViewModel : ObservableObject
         }
 
         // Core removed these Claude threads; the launcher's own copies go too. Claude Code's own session files are Claude Code's.
-        if (IsClaude) foreach (var thread in deleted) _claudeChats?.Delete(thread);
+        if (IsLocalCli) foreach (var thread in deleted) LocalChats?.Delete(thread);
         // Core removed OpenRouter transcripts with their threads; the launcher's key/model records for them go too.
         if (IsOpenRouter) foreach (var thread in deleted) _openRouterChats?.Delete(thread);
         var notes = forget ? await ForgetDeletedNotesAsync(deleted) : string.Empty;

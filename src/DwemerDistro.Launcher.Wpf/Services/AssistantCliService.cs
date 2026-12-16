@@ -65,7 +65,7 @@ public interface IAssistantCli
 
     /// <summary>
     /// Saves in Core the engine it runs for web clients such as CHIM 4: codex, openrouter with its model and key id, or
-    /// claude (which runs only in this launcher, so Core tells those clients to open it). False when Core refused, for
+    /// claude or antigravity (which run only in this launcher, so Core tells those clients to open it). False when Core refused, for
     /// example an older Core without the command; the caller only logs it.
     /// </summary>
     Task<bool> SetWebEngineAsync(string engine, string? model, string? keyId, CancellationToken cancellationToken) =>
@@ -279,7 +279,7 @@ public sealed partial class AssistantCliService : IAssistantCli
 
     public async Task<bool> SetWebEngineAsync(string engine, string? model, string? keyId, CancellationToken cancellationToken)
     {
-        if (engine is not ("codex" or "openrouter" or "claude")) throw new ArgumentException("Unknown engine.", nameof(engine));
+        if (engine is not ("codex" or "openrouter" or "claude" or "antigravity")) throw new ArgumentException("Unknown engine.", nameof(engine));
         List<string> cli = ["/usr/local/bin/ddistro_api", "engine", "--engine", engine];
         // Core saves an OpenRouter choice with its model and key only together; without both, web clients are told to choose a key.
         if (engine == "openrouter" && EngineModelRegex().IsMatch(model ?? string.Empty) && KeyIdRegex().IsMatch(keyId ?? string.Empty))

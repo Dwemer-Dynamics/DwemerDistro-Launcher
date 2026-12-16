@@ -58,10 +58,10 @@ public sealed partial class AssistantViewModel
 
     public bool IsOpenRouter => _selectedProvider.Id == OpenRouterProviderId;
 
-    /// <summary>Claude and OpenRouter run on Core's external engine: no ChatGPT account, no Codex thread, no Codex sign-in import.</summary>
-    private bool IsExternalEngine => IsClaude || IsOpenRouter;
+    /// <summary>Claude, Antigravity and OpenRouter run on Core's external engine: no ChatGPT account, no Codex thread, no Codex sign-in import.</summary>
+    private bool IsExternalEngine => IsLocalCli || IsOpenRouter;
 
-    private string ExternalEngine => IsOpenRouter ? OpenRouterEngine : ClaudeEngine;
+    private string ExternalEngine => IsOpenRouter ? OpenRouterEngine : LocalEngine;
 
     /// <summary>Configured global keys of provider openrouter with OpenRouter's origin, from the last explicit read.</summary>
     public ObservableCollection<OpenRouterKeyOption> OpenRouterKeys { get; } = [];
@@ -143,7 +143,7 @@ public sealed partial class AssistantViewModel
     /// </summary>
     private void PushWebEngine()
     {
-        var engine = IsClaude ? "claude" : IsOpenRouter ? "openrouter" : "codex";
+        var engine = IsClaude ? "claude" : IsAntigravity ? "antigravity" : IsOpenRouter ? "openrouter" : "codex";
         var model = IsOpenRouter ? SelectedModel?.Id : null;
         var keyId = IsOpenRouter ? SelectedOpenRouterKey?.KeyId : null;
         var choice = $"{engine}|{model}|{keyId}";

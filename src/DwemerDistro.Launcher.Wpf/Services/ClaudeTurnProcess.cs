@@ -31,7 +31,7 @@ public sealed record ClaudeTurnRequest(
 /// including before the CLI has printed anything. This object owns the relay and disposes it, and removes the turn's
 /// private config folder, when the turn ends.
 /// </remarks>
-public sealed class ClaudeTurnProcess : IAsyncDisposable
+public sealed class ClaudeTurnProcess : IExternalCliTurn, IAsyncDisposable
 {
     /// <summary>MCP connect wait (30 s) plus the CLI's own start-up.</summary>
     internal static readonly TimeSpan InitTimeout = TimeSpan.FromSeconds(60);

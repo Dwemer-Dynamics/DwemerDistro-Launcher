@@ -34,13 +34,16 @@ public sealed partial class MainWindowViewModel : IAssistantHost
     private AssistantViewModel CreateAssistant()
     {
         var claudeLocator = new ClaudeCodeLocator(_processRunner);
+        var antigravityLocator = new AntigravityCliLocator(_processRunner);
         var assistant = new AssistantViewModel(new AssistantCliService(_wsl, _processRunner), this, new AssistantStateStore(), new AssistantCatalogStore(),
             new AssistantStateStore(fileName: AssistantStateStore.ClaudeFileName), new ClaudeChatStore(), claudeLocator.GetStatusAsync, _processRunner,
             new AssistantStateStore(fileName: AssistantStateStore.OpenRouterFileName), new OpenRouterChatStore(),
             // Key metadata only (global-status), read on Connect or when the page is shown again without a usable key; the secret stays in DwemerDistro.
             _ => CreateApiKeysService().RunAsync("global-status"),
             // Whether startup connects, and to which provider: a usable connection turns it on, the user's Disconnect off.
-            new AssistantConnectionPreferenceStore());
+            new AssistantConnectionPreferenceStore(),
+            new AssistantStateStore(fileName: AssistantStateStore.AntigravityFileName), new ClaudeChatStore(folder: ClaudeChatStore.AntigravityFolder),
+            antigravityLocator.GetStatusAsync);
         // Whether an idle session can be closed for maintenance follows its state, so the maintenance buttons do too.
         assistant.PropertyChanged += Assistant_PropertyChanged;
         // Before the page first binds to it: created during startup, it waits for startup like Connect does.
