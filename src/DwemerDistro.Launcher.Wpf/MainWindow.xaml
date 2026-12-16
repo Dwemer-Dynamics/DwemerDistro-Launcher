@@ -3257,6 +3257,13 @@
                                     <TextBlock Text="Parakeet" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
+                            <Button Command="{Binding ViewAceStepLogsCommand}" Style="{StaticResource GameCenter.LogButton}"
+                                    ToolTip="ACE-Step log" AutomationProperties.Name="ACE-Step log">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="Assets/component-acestep.png" Style="{StaticResource GameCenter.LogButtonIcon}" />
+                                    <TextBlock Text="ACE-Step" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <Button Command="{Binding ViewApacheLogsCommand}" Style="{StaticResource GameCenter.LogButton}"
                                     ToolTip="Apache error log" AutomationProperties.Name="Apache error log">
                                 <StackPanel Orientation="Horizontal">
