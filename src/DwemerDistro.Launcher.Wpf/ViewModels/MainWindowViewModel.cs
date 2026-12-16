@@ -7378,6 +7378,10 @@ fi
         )
         install_status=$?
         set -e
+        # The component window marks the installer's own step failed here, before verify and cleanup run.
+        if [ "$install_status" -ne 0 ] && [ "$install_status" -ne 130 ] && [ "${DWEMER_COMPONENT_INSTALL_NO_PAUSE:-0}" = "1" ]; then
+            echo "=====MARKER:INSTALLER:FAILED====="
+        fi
 
         set +e
         # The component window advances its steps on these markers; a terminal run never prints them.

@@ -169,6 +169,8 @@ public sealed partial class MainWindowViewModel
                     modes!.Root, wasOff: modes.Installed && !modes.Enabled)
                 : CoreInstallerWindowDefinition(definition, progress.SelectedOptionId, progress.StartWithDistro);
             AddInstallSteps(progress, managed);
+            // The steps exist only once the setup is confirmed, so the first one starts here, not in Confirm.
+            progress.Begin(progress.Steps[0]);
             LauncherLogService.Operation($"START component installer (window): {definition.DisplayName}; log {definition.LogPath}");
             AppendLog($"Installing {definition.DisplayName}. Log: {definition.LogPath}{Environment.NewLine}");
             var script = "export DWEMER_COMPONENT_INSTALL_NO_PAUSE=1\n" + BuildComponentInstallWrapper(job);
@@ -331,6 +333,7 @@ public sealed partial class MainWindowViewModel
             .Select(line => line.Trim())
             .LastOrDefault(line => line.Contains("] ERROR: ", StringComparison.Ordinal));
         if (error is not null) return error[(error.IndexOf("] ERROR: ", StringComparison.Ordinal) + 9)..] + " ";
+        if (progress.InstallerFailureText.Length > 0) return progress.InstallerFailureText + " ";
         return $"It stopped with exit code {result.ExitCode}; see Show details. ";
     }
 
