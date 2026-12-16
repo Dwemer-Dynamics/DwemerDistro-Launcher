@@ -16,6 +16,9 @@ internal sealed class ComponentJobOption(string id, string title, string detail,
     public bool HasDetail => Detail.Length > 0;
     public bool Recommended { get; } = recommended;
 
+    // The themed ComboBox template shows the selected item's text, which is ToString, not DisplayMemberPath.
+    public override string ToString() => Title;
+
     public bool IsSelected
     {
         get => _isSelected;
@@ -49,6 +52,9 @@ internal sealed class ComponentJobProgress : ObservableObject
     private readonly TaskCompletionSource<bool> _confirmation = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<(CompactDistroStep Step, string[] Triggers)> _triggers = [];
     private readonly Queue<string> _logLines = new();
+    // The installer's last lines, kept for the result when it fails without Core's ERROR line.
+    private readonly Queue<string> _installerTail = new();
+    private bool _installerFailed;
     private DateTime? _startedUtc;
     private DateTime? _finishedUtc;
     private bool _isSetup = true;
@@ -320,11 +326,24 @@ internal sealed class ComponentJobProgress : ObservableObject
         {
             var line = MainWindowViewModel.RemoveAnsiEscapeSequences(raw);
             if (line.Length == 0) continue;
-            foreach (var (step, triggers) in _triggers)
+            if (line == InstallerFailedMarker)
             {
-                if (triggers.Any(trigger => line.Contains(trigger, StringComparison.Ordinal))) Begin(step);
+                FailInstallerStep();
+                continue;
+            }
+            if (!_installerFailed)
+            {
+                foreach (var (step, triggers) in _triggers)
+                {
+                    if (triggers.Any(trigger => line.Contains(trigger, StringComparison.Ordinal))) Begin(step);
+                }
             }
             if (line.StartsWith("=====MARKER:", StringComparison.Ordinal)) continue;
+            if (!_installerFailed)
+            {
+                _installerTail.Enqueue(line);
+                while (_installerTail.Count > 2) _installerTail.Dequeue();
+            }
             _logLines.Enqueue(line);
             while (_logLines.Count > MaxLogLines) _logLines.Dequeue();
             if (IsRunning) LiveText = line.Length > 200 ? line[..200] + "..." : line;
@@ -332,6 +351,25 @@ internal sealed class ComponentJobProgress : ObservableObject
         var builder = new StringBuilder();
         foreach (var line in _logLines) builder.AppendLine(line);
         LogText = builder.ToString();
+    }
+
+    internal const string InstallerFailedMarker = "=====MARKER:INSTALLER:FAILED=====";
+
+    /// <summary>What the installer printed last before it failed; empty unless it failed.</summary>
+    internal string InstallerFailureText => _installerFailed ? string.Join(" ", _installerTail) : string.Empty;
+
+    /// <summary>
+    /// The installer failed: its running step fails and the later ones are skipped, so verify and cleanup, which the
+    /// wrapper still runs, do not show as the step that went wrong.
+    /// </summary>
+    private void FailInstallerStep()
+    {
+        _installerFailed = true;
+        foreach (var step in Steps)
+        {
+            if (step.State == CompactStepState.Running) step.State = CompactStepState.Failed;
+            else if (step.State == CompactStepState.Pending) step.State = CompactStepState.Skipped;
+        }
     }
 
     /// <summary>The job ended: the running step failed unless it succeeded, and later steps were skipped.</summary>
