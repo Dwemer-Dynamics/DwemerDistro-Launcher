@@ -99,6 +99,12 @@ public sealed class AssistantMcpRelay : IAsyncDisposable
 
     public bool IsRevoked => _revoked.IsCancellationRequested;
 
+    /// <summary>The broker's tool names as declared, for Antigravity's permission check.</summary>
+    public IReadOnlyCollection<string> ToolNames => _tools.Keys;
+
+    /// <summary>The turn's bearer, for an ACP session's MCP server headers. Sent only on the CLI's stdin, never logged.</summary>
+    internal string Bearer => _bearer;
+
     /// <summary>The broker's tool names, as Claude Code exposes them (<c>mcp__ddistro__name</c>). Exactly these are allowed.</summary>
     public IReadOnlySet<string> ClaudeToolNames => _tools.Keys.Select(name => ToolPrefix + name).ToHashSet(StringComparer.Ordinal);
 

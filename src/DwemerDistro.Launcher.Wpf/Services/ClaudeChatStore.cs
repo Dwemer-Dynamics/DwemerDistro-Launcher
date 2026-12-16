@@ -4,13 +4,14 @@ using System.Text.RegularExpressions;
 
 namespace DwemerDistro.Launcher.Wpf.Services;
 
-/// <summary>One shown message of a local Claude chat: who said it and the text as shown.</summary>
+/// <summary>One shown message of a local Claude or Antigravity chat: who said it and the text as shown.</summary>
 public sealed record ClaudeChatMessage(string Role, string Text);
 
 /// <summary>
 /// The launcher's private copy of one local Claude chat. Core keeps only the thread id and engine, and Claude Code keeps
 /// its own session under its own sign-in, so this is what History, Export and a reopened chat show. It holds the user's
-/// messages and the replies as shown, the Claude Code session UUID used with <c>--resume</c>, and the model last used.
+/// messages and the replies as shown, the Claude Code session UUID used with <c>--resume</c> (or the Antigravity ACP
+/// session id used with <c>session/load</c>), and the model last used. Antigravity chats use the same record and store.
 /// Never a credential, token, account detail, launcher context block or tool payload.
 /// </summary>
 public sealed record ClaudeChat(int Version, string ThreadId, string SessionId, bool SessionStarted, string Model, ClaudeChatMessage[] Messages)
@@ -20,12 +21,14 @@ public sealed record ClaudeChat(int Version, string ThreadId, string SessionId, 
     public const int MaxMessageChars = 64 * 1024;
     /// <summary>Ends a message the local copy had to shorten. Only the copy is shortened; Claude's own session is untouched.</summary>
     public const string ClippedMarker = "\n\n[Shortened in the launcher's local copy: this message was longer than it keeps.]";
-    public static readonly string[] Roles = ["You", "Claude", "DwemerDistro", "Activity"];
+    public static readonly string[] Roles = ["You", "Claude", "Antigravity", "DwemerDistro", "Activity"];
     private static readonly Regex ThreadIdPattern = new(@"^[A-Za-z0-9._:-]{1,128}\z");
+    // A Claude session is a UUID (checked again before --resume); an Antigravity session id is the agent's own.
+    private static readonly Regex SessionIdPattern = new(@"^[A-Za-z0-9._:-]{1,128}\z");
     private static readonly Regex ModelPattern = new(@"^[A-Za-z0-9._\-\[\]]{1,64}\z");
 
     public bool IsValid() =>
-        Version == CurrentVersion && ThreadIdPattern.IsMatch(ThreadId ?? string.Empty) && Guid.TryParseExact(SessionId, "D", out _)
+        Version == CurrentVersion && ThreadIdPattern.IsMatch(ThreadId ?? string.Empty) && SessionIdPattern.IsMatch(SessionId ?? string.Empty)
         && ModelPattern.IsMatch(Model ?? string.Empty) && Messages is { Length: <= MaxMessages }
         && Messages.All(message => message is not null && Roles.Contains(message.Role) && message.Text is { Length: <= MaxMessageChars });
 
@@ -46,11 +49,14 @@ public sealed class ClaudeChatStore
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private readonly string _directory;
 
-    public ClaudeChatStore(string? localAppDataDirectory = null)
+    /// <summary>Claude chats live in <c>claude-chats</c>; Antigravity's in <see cref="AntigravityFolder"/>.</summary>
+    public const string AntigravityFolder = "antigravity-chats";
+
+    public ClaudeChatStore(string? localAppDataDirectory = null, string folder = "claude-chats")
     {
         LocalAppDataDirectory = localAppDataDirectory;
         var root = localAppDataDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        _directory = Path.Combine(root, "DwemerDistro", "assistant", "claude-chats");
+        _directory = Path.Combine(root, "DwemerDistro", "assistant", folder);
     }
 
     /// <summary>The profile root Claude turns use for their working and per-turn folders too; null is the user's own.</summary>

@@ -420,7 +420,7 @@ public partial class AssistantView : UserControl
         }
 
         // The user's messages are a bubble on the right, replies one on the left; DwemerDistro's own notes sit between them, quieter.
-        if (item.Role is not ("Codex" or AssistantViewModel.ClaudeRole or AssistantViewModel.OpenRouterRole))
+        if (item.Role is not ("Codex" or AssistantViewModel.ClaudeRole or AssistantViewModel.AntigravityRole or AssistantViewModel.OpenRouterRole))
         {
             var shape = item.Role == "You" ? EntryShape.User : EntryShape.Note;
             var label = AddLabel(block, item.Role, shape);

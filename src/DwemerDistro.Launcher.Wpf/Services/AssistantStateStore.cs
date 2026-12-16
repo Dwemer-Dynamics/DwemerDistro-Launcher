@@ -102,6 +102,9 @@ public sealed class AssistantStateStore : IAssistantStateStore
     /// <summary>The local Claude chat's reference: the same identifiers-only format, with provider <c>claude</c>.</summary>
     public const string ClaudeFileName = "task.claude.json";
 
+    /// <summary>The local Antigravity chat's reference: the same identifiers-only format, with provider <c>antigravity</c>.</summary>
+    public const string AntigravityFileName = "task.antigravity.json";
+
     /// <summary>The OpenRouter chat's reference: the same identifiers-only format, with provider <c>openrouter</c>.</summary>
     public const string OpenRouterFileName = "task.openrouter.json";
 

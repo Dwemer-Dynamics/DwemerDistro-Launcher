@@ -80,8 +80,8 @@ public sealed partial class AssistantViewModel
     /// <summary>Not connected, reading the kept conversation; a strip above it leads back to setup.</summary>
     public bool IsOfflineConversationShown => !IsSessionConnected && IsConversationShownOffline && HasConversation;
 
-    /// <summary>Claude Code itself was found missing, too old or signed out: the fix happens outside DwemerDistro, then Check again.</summary>
-    private bool IsClaudeCodeNotReady => IsClaude && _client is null && State == AssistantState.Error
+    /// <summary>Claude Code or Antigravity itself was found missing, too old or signed out: the fix happens outside DwemerDistro, then Check again.</summary>
+    private bool IsClaudeCodeNotReady => IsLocalCli && _client is null && State == AssistantState.Error
         && _claudeCode is { State: not ClaudeCodeState.Ready };
 
     public AssistantSetupAction SetupAction =>
@@ -125,7 +125,7 @@ public sealed partial class AssistantViewModel
     public string OnboardingTitle =>
         _isStartupHeld ? "Preparing your assistant"
         : SetupAction == AssistantSetupAction.Repair ? "Repair the assistant's settings file?"
-        : IsClaudeCodeNotReady ? "Claude Code is not ready"
+        : IsClaudeCodeNotReady ? LocalCliName + " is not ready"
         : SetupAction == AssistantSetupAction.SignIn ? "Sign in to continue"
         : SetupAction == AssistantSetupAction.OpenSignInPage ? "Finish signing in"
         : SetupAction == AssistantSetupAction.OpenApiKeys ? "An OpenRouter key is needed"
@@ -144,10 +144,12 @@ public sealed partial class AssistantViewModel
         : SetupAction switch
     {
         AssistantSetupAction.Connect when IsClaudeCodeNotReady =>
-            "Fix it in a terminal as described above, then press Connect to check again. DwemerDistro never signs in to Claude for you.",
+            $"Fix it in a terminal as described above, then press Connect to check again. DwemerDistro never signs in to {LocalProviderName} for you.",
         AssistantSetupAction.Connect when State == AssistantState.Checking => string.Empty,
         AssistantSetupAction.Connect when IsClaude =>
             "DwemerDistro checks the distro and Claude Code on this PC. Claude sign-in happens in Claude Code itself: run claude in a terminal once.",
+        AssistantSetupAction.Connect when IsAntigravity =>
+            "DwemerDistro checks the distro and the Antigravity CLI on this PC. Google sign-in happens in Antigravity itself: run agy in a terminal once.",
         AssistantSetupAction.Connect when IsOpenRouter =>
             "DwemerDistro checks the distro, then uses the OpenRouter key saved in API Keys.",
         AssistantSetupAction.Connect =>

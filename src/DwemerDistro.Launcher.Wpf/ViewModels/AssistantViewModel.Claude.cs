@@ -54,7 +54,8 @@ public sealed partial class AssistantViewModel
     // The broker's tools for the open Claude thread, from ddistro/external/thread/start or resume, passed verbatim to the relay.
     private JsonElement _claudeTools;
     private ClaudeChat? _claudeChat;
-    private ClaudeTurnProcess? _claudeTurn;
+    // The running local-CLI turn: Claude Code or Antigravity, whichever provider is open.
+    private IExternalCliTurn? _claudeTurn;
     private string? _claudeTurnId;
     private bool _claudeStopRequested;
 
@@ -76,7 +77,7 @@ public sealed partial class AssistantViewModel
     /// <summary>Switching providers waits until nothing connects, responds, runs, applies, exports or loads.</summary>
     public bool CanSwitchProvider => CanSwitchChat && _claudeTurn is null && _actionRunningId is null && State != AssistantState.Checking;
 
-    public string AccountLabelText => IsClaude ? "Claude Code" : IsOpenRouter ? "Key" : "Account";
+    public string AccountLabelText => IsClaude ? "Claude Code" : IsAntigravity ? "Antigravity" : IsOpenRouter ? "Key" : "Account";
 
     /// <summary>ChatGPT's in-launcher sign-in; Claude Code signs in on its own, in a terminal, and OpenRouter uses a global API key.</summary>
     public bool IsChatGptSignInShown => !IsExternalEngine;
@@ -88,14 +89,16 @@ public sealed partial class AssistantViewModel
 
     public string ProviderHint => IsClaude
         ? "Claude runs with Claude Code on this PC and your own Claude sign-in. DwemerDistro gives it only its own tools, with the same approvals."
+        : IsAntigravity
+        ? "Antigravity runs Google's Antigravity CLI on this PC with your own Google sign-in. DwemerDistro gives it only its own tools, with the same approvals."
         : IsOpenRouter
         ? "OpenRouter runs inside DwemerDistro with an OpenRouter key from API Keys. The key stays in DwemerDistro; the model gets only DwemerDistro's tools, with the same approvals."
         : "ChatGPT runs Codex inside DwemerDistro with your ChatGPT sign-in.";
 
-    private string AgentRole => IsClaude ? ClaudeRole : IsOpenRouter ? OpenRouterRole : "Codex";
+    private string AgentRole => IsClaude ? ClaudeRole : IsAntigravity ? AntigravityRole : IsOpenRouter ? OpenRouterRole : "Codex";
 
     // Where a deleted chat's conversation lived, for the delete card and its outcome.
-    private string ChatHome => IsClaude ? "DwemerDistro and this launcher" : IsOpenRouter ? "DwemerDistro" : "Codex";
+    private string ChatHome => IsLocalCli ? "DwemerDistro and this launcher" : IsOpenRouter ? "DwemerDistro" : "Codex";
 
     private void InitializeProviders()
     {
@@ -105,6 +108,9 @@ public sealed partial class AssistantViewModel
         Providers.Add(new AssistantProviderOption(OpenRouterProviderId, "OpenRouter",
             _openRouterStore is not null && _openRouterChats is not null && _openRouterKeySource is not null,
             "OpenRouter is not available in this launcher build."));
+        Providers.Add(new AssistantProviderOption(AntigravityProviderId, "Antigravity",
+            _antigravityStore is not null && _antigravityChats is not null && _antigravityStatus is not null && _claudeRunner is not null,
+            "Antigravity is not available in this launcher build."));
         _selectedProvider = Providers[0];
     }
 
@@ -129,32 +135,38 @@ public sealed partial class AssistantViewModel
         _store = option.Id switch
         {
             ClaudeProviderId => _claudeStore!,
+            AntigravityProviderId => _antigravityStore!,
             OpenRouterProviderId => _openRouterStore!,
             _ => _codexStore
         };
         _provider = option.Id switch
         {
             ClaudeProviderId => ClaudeCatalogProvider,
+            AntigravityProviderId => AntigravityCatalogProvider,
             OpenRouterProviderId => OpenRouterCatalogProvider,
             _ => CodexCatalogProvider
         };
         ResetChatState();
         Models.Clear();
-        if (IsClaude) foreach (var model in ClaudeModels) Models.Add(model);
+        if (IsLocalCli) foreach (var model in LocalModels) Models.Add(model);
         if (IsOpenRouter) foreach (var model in OpenRouterModels) Models.Add(model);
-        SelectedModel = IsClaude ? ClaudeModels.First(model => model.Id == ClaudeDefaultModel)
+        SelectedModel = IsLocalCli ? LocalModels.First(model => model.Id == LocalDefaultModel)
             : IsOpenRouter ? OpenRouterModels.First(model => model.Id == OpenRouterDefaultModel) : null;
         ProviderText = option.DisplayName;
-        AccountText = IsClaude ? ClaudeStatusText : IsOpenRouter ? "Chosen from API Keys on Connect" : "Not connected";
+        // Claude Code's and Antigravity's readiness are separate: the other CLI's last check never shows here.
+        _claudeCode = null;
+        ClaudeStatusText = "Not checked";
+        AccountText = IsLocalCli ? ClaudeStatusText : IsOpenRouter ? "Chosen from API Keys on Connect" : "Not connected";
         OnPropertyChanged(nameof(SelectedProvider));
         OnPropertyChanged(nameof(IsClaude));
+        OnPropertyChanged(nameof(IsAntigravity));
         OnPropertyChanged(nameof(AccountLabelText));
         OnPropertyChanged(nameof(IsChatGptSignInShown));
         OnPropertyChanged(nameof(ProviderHint));
         RaiseOpenRouter();
         RefreshHistoryItems();
         SetState(AssistantState.NotChecked, $"{option.DisplayName} chats are separate from other providers' chats. Press Connect to open your {option.DisplayName} chat.");
-        if (IsClaude) _ = RefreshClaudeStatusAsync();
+        if (IsLocalCli) _ = RefreshClaudeStatusAsync();
         PushWebEngine();
         if (reconnect && !_isShutDown) await ConnectAsync();
     }
@@ -199,20 +211,20 @@ public sealed partial class AssistantViewModel
     // --- Readiness ----------------------------------------------------------------------------
 
     /// <summary>
-    /// Reads local Claude Code's state (installed, new enough, signed in with a Claude account) through the locator's three
+    /// Reads the open local CLI's state (Claude Code or Antigravity: installed, new enough, signed in) through its locator's
     /// metadata commands. No auth file is read, no model is called. A result for an earlier check or provider is ignored.
     /// </summary>
     private async Task<ClaudeCodeStatus?> RefreshClaudeStatusAsync()
     {
-        if (_claudeStatus is null) return null;
+        if (LocalStatusSource is not { } source) return null;
         var check = ++_claudeStatusCheck;
         IsClaudeStatusChecking = true;
-        ClaudeStatusText = "Checking Claude Code on this PC…";
-        if (IsClaude && _client is null) AccountText = ClaudeStatusText;
+        ClaudeStatusText = $"Checking {LocalCliName} on this PC…";
+        if (IsLocalCli && _client is null) AccountText = ClaudeStatusText;
         ClaudeCodeStatus status;
         try
         {
-            status = await _claudeStatus(_lifetime.Token);
+            status = await source(_lifetime.Token);
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -221,8 +233,8 @@ public sealed partial class AssistantViewModel
         if (check != _claudeStatusCheck || _isShutDown) return null;
         IsClaudeStatusChecking = false;
         _claudeCode = status;
-        ClaudeStatusText = DescribeClaudeCode(status);
-        if (IsClaude) AccountText = ClaudeStatusText;
+        ClaudeStatusText = DescribeLocalCli(status);
+        if (IsLocalCli) AccountText = ClaudeStatusText;
         return status;
     }
 
@@ -244,8 +256,8 @@ public sealed partial class AssistantViewModel
     };
 
     /// <summary>
-    /// Connect's Claude gate: Core must offer the external engine with Claude, and local Claude Code must be ready. Neither
-    /// needs a ChatGPT account. False means the state already says what to do.
+    /// Connect's local-CLI gate: Core must offer the external engine with Claude (or Antigravity), and the local CLI must be
+    /// ready. Neither needs a ChatGPT account. False means the state already says what to do.
     /// </summary>
     private async Task<bool> CheckClaudeReadyAsync(JsonElement capabilities)
     {
@@ -253,19 +265,19 @@ public sealed partial class AssistantViewModel
         var features = Prop(capabilities, "features");
         var engines = Prop(Prop(capabilities, "assistant_external_engine"), "engines");
         var offered = AssistantCliService.GetBool(features, "assistant_external_engine") && engines.ValueKind == JsonValueKind.Array
-                      && engines.EnumerateArray().Any(engine => engine.ValueKind == JsonValueKind.String && engine.GetString() == ClaudeEngine);
+                      && engines.EnumerateArray().Any(engine => engine.ValueKind == JsonValueKind.String && engine.GetString() == LocalEngine);
         if (!offered || _toolRevision == 0)
         {
-            SetState(AssistantState.RuntimeAbsent, ClaudeCoreTooOldText);
+            SetState(AssistantState.RuntimeAbsent, IsAntigravity ? AntigravityCoreTooOldText : ClaudeCoreTooOldText);
             return false;
         }
-        SetState(AssistantState.Checking, "Checking Claude Code on this PC…");
+        SetState(AssistantState.Checking, $"Checking {LocalCliName} on this PC…");
         var status = await RefreshClaudeStatusAsync();
         if (!ReferenceEquals(provider, _selectedProvider) || _isShutDown || status is null) return false;
         if (status.State != ClaudeCodeState.Ready)
         {
-            SetState(AssistantState.Error, DescribeClaudeProblem(status));
-            StatusText = "Claude Code not ready";
+            SetState(AssistantState.Error, DescribeLocalProblem(status));
+            StatusText = LocalCliName + " not ready";
             return false;
         }
         return true;
@@ -282,12 +294,12 @@ public sealed partial class AssistantViewModel
         AccountText = ClaudeStatusText;
         var previous = SelectedModel?.Id;
         Models.Clear();
-        foreach (var model in ClaudeModels) Models.Add(model);
+        foreach (var model in LocalModels) Models.Add(model);
         await EnsureClaudeThreadAsync(client);
         if (!ReferenceEquals(_client, client)) return;
         // The chat's own saved model wins; the picker's previous choice only seeds a new chat.
-        var preferred = _claudeChat?.Model is { } saved && ClaudeModels.Any(model => model.Id == saved) ? saved : previous ?? ClaudeDefaultModel;
-        SelectedModel = ClaudeModels.FirstOrDefault(model => model.Id == preferred) ?? ClaudeModels.First(model => model.Id == ClaudeDefaultModel);
+        var preferred = _claudeChat?.Model is { } saved && LocalModels.Any(model => model.Id == saved) ? saved : previous ?? LocalDefaultModel;
+        SelectedModel = LocalModels.FirstOrDefault(model => model.Id == preferred) ?? LocalModels.First(model => model.Id == LocalDefaultModel);
         await LoadRecoveryAsync(client, supplyContext: true);
         if (!ReferenceEquals(_client, client)) return;
         RememberConnection(reconnectOnStartup: true);
@@ -316,15 +328,15 @@ public sealed partial class AssistantViewModel
             }
             catch (AppServerException) when (client.IsConnected)
             {
-                AddSystem("DwemerDistro could not resume this Claude chat (it may have been forgotten), so a new Claude chat was started. " +
+                AddSystem($"DwemerDistro could not resume this {LocalProviderName} chat (it may have been forgotten), so a new {LocalProviderName} chat was started. " +
                           "The earlier one stays in History.");
             }
         }
         if (!resumed)
-            result = await client.RequestAsync("ddistro/external/thread/start", new JsonObject { ["engine"] = ClaudeEngine }, RpcTimeout);
+            result = await client.RequestAsync("ddistro/external/thread/start", new JsonObject { ["engine"] = LocalEngine }, RpcTimeout);
         var threadId = AssistantCliService.GetString(result, "threadId");
-        if (!Guid.TryParseExact(threadId, "D", out _) || AssistantCliService.GetString(result, "engine") != ClaudeEngine)
-            throw new AppServerException(0, "DwemerDistro did not open a Claude chat.");
+        if (!Guid.TryParseExact(threadId, "D", out _) || AssistantCliService.GetString(result, "engine") != LocalEngine)
+            throw new AppServerException(0, $"DwemerDistro did not open a {LocalProviderName} chat.");
         if (resumed && threadId != _threadId) throw new AppServerException(0, "DwemerDistro resumed a different chat than this one.");
         var tools = Prop(result, "tools");
         try
@@ -333,7 +345,7 @@ public sealed partial class AssistantViewModel
         }
         catch (ArgumentException)
         {
-            throw new AppServerException(0, "DwemerDistro did not declare usable tools for Claude, so the session was closed.");
+            throw new AppServerException(0, $"DwemerDistro did not declare usable tools for {LocalProviderName}, so the session was closed.");
         }
         _claudeTools = tools.Clone();
         if (!resumed && _threadId is { } replaced && replaced != threadId) KeepSuperseded(replaced);
@@ -345,16 +357,17 @@ public sealed partial class AssistantViewModel
         if (_shownThreadId != threadId || _claudeChat?.ThreadId != threadId)
         {
             ResetHistory();
-            var saved = resumed ? _claudeChats?.Load(threadId) : null;
+            var saved = resumed ? LocalChats?.Load(threadId) : null;
             if (resumed && saved is null)
-                AddSystem("The launcher's local copy of this Claude chat is missing or unreadable, so its earlier messages cannot be shown. " +
-                          "Claude starts a fresh session for it and will not remember them.");
+                AddSystem($"The launcher's local copy of this {LocalProviderName} chat is missing or unreadable, so its earlier messages cannot be shown. " +
+                          $"{LocalProviderName} starts a fresh session for it and will not remember them.");
+            // Antigravity names its own session on the first turn; until then this placeholder is never sent.
             _claudeChat = saved ?? new ClaudeChat(ClaudeChat.CurrentVersion, threadId, Guid.NewGuid().ToString("D"), false,
-                SelectedModel?.Id ?? ClaudeDefaultModel, []);
+                SelectedModel?.Id ?? LocalDefaultModel, []);
             if (saved is not null)
             {
                 // Restored before the save below, so the picker's previous choice never overwrites this chat's model.
-                if (ClaudeModels.FirstOrDefault(model => model.Id == saved.Model) is { } savedModel) SelectedModel = savedModel;
+                if (LocalModels.FirstOrDefault(model => model.Id == saved.Model) is { } savedModel) SelectedModel = savedModel;
                 Transcript.Clear();
                 foreach (var message in saved.Messages) AddItem(new AssistantTranscriptItem(message.Role, message.Text));
             }
@@ -372,26 +385,42 @@ public sealed partial class AssistantViewModel
     /// now, not when the turn ends, so a crash or abort mid-turn never leads to reusing the id for a new session. Recorded
     /// even after the session closed or another chat was opened; only this chat's own record, and only for its own id.
     /// </summary>
-    internal void RecordClaudeSessionStarted(string threadId, string sessionId)
+    internal void RecordClaudeSessionStarted(string threadId, string sessionId) =>
+        RecordLocalSessionStarted(_claudeChats, threadId, sessionId, sessionId);
+
+    /// <summary>
+    /// The local CLI made or loaded <paramref name="reportedId"/> for the chat whose record names <paramref name="requestedId"/>
+    /// (the same id for Claude; Antigravity replaces the placeholder with its own). <paramref name="chats"/> is the store the
+    /// turn started with, so a provider switch mid-turn never writes the record into the other provider's folder.
+    /// </summary>
+    internal void RecordLocalSessionStarted(ClaudeChatStore? chats, string threadId, string requestedId, string reportedId)
     {
-        if (_claudeChats is null || _isShutDown) return;
-        if (_claudeChat is { } open && open.ThreadId == threadId)
+        if (chats is null || _isShutDown) return;
+        if (_claudeChat is { } open && open.ThreadId == threadId && ReferenceEquals(chats, LocalChats))
         {
-            if (open.SessionStarted || open.SessionId != sessionId) return;
-            _claudeChat = open with { SessionStarted = true };
+            if (open.SessionStarted || open.SessionId != requestedId) return;
+            _claudeChat = open with { SessionId = reportedId, SessionStarted = true };
             if (_threadId == threadId)
             {
                 SaveClaudeChat();
                 return;
             }
         }
-        if (_claudeChats.Load(threadId) is { SessionStarted: false } saved && saved.SessionId == sessionId)
-            _claudeChats.Save(saved with { SessionStarted = true });
+        if (chats.Load(threadId) is { SessionStarted: false } saved && saved.SessionId == requestedId)
+            chats.Save(saved with { SessionId = reportedId, SessionStarted = true });
     }
 
     internal const string ClaudeSessionReplacedText =
         "Claude Code no longer has this chat's earlier session, so Claude started a fresh session for it. The earlier messages " +
         "stay shown here, but Claude does not remember them.";
+
+    internal const string AntigravitySessionReplacedText =
+        "Antigravity no longer has this chat's earlier session, so it started a fresh session for it. The earlier messages " +
+        "stay shown here, but Antigravity does not remember them.";
+
+    internal const string AntigravitySessionMissingText =
+        "Antigravity no longer has this chat's earlier session, so the message was not answered. Send it again to continue in a " +
+        "fresh Antigravity session; the earlier messages stay shown here, but Antigravity will not remember them.";
 
     internal const string ClaudeSessionMissingText =
         "Claude Code no longer has this chat's earlier session, so the message was not answered. Send it again to continue in a " +
@@ -404,7 +433,7 @@ public sealed partial class AssistantViewModel
     /// </summary>
     internal ClaudeChat? ForgetMissingClaudeSession(ClaudeChat chat)
     {
-        if (_claudeChats is null || _isShutDown) return null;
+        if (LocalChats is not { } chats || _isShutDown) return null;
         var sessionId = Guid.NewGuid().ToString("D");
         if (_claudeChat is { } open && open.ThreadId == chat.ThreadId)
         {
@@ -416,21 +445,21 @@ public sealed partial class AssistantViewModel
                 return _claudeChat;
             }
         }
-        if (_claudeChats.Load(chat.ThreadId) is { SessionStarted: true } saved && saved.SessionId == chat.SessionId)
-            _claudeChats.Save(saved with { SessionId = sessionId, SessionStarted = false });
+        if (chats.Load(chat.ThreadId) is { SessionStarted: true } saved && saved.SessionId == chat.SessionId)
+            chats.Save(saved with { SessionId = sessionId, SessionStarted = false });
         return null;
     }
 
     /// <summary>Saves the shown conversation of the open Claude chat (bounded), with its session and model.</summary>
     private void SaveClaudeChat()
     {
-        if (_claudeChats is null || _claudeChat is not { } chat || _threadId != chat.ThreadId || _isShutDown) return;
+        if (LocalChats is not { } chats || _claudeChat is not { } chat || _threadId != chat.ThreadId || _isShutDown) return;
         var shown = Transcript.Where(item => ClaudeChat.Roles.Contains(item.Role) && item.Text.Length > 0)
             .Select(item => new ClaudeChatMessage(item.Role, item.Text)).ToArray();
         // The store keeps a bounded copy; the in-memory chat matches it, so Export never claims more than was kept.
         _claudeChat = ClaudeChatStore.Bound(chat with { Messages = shown, Model = SelectedModel?.Id ?? chat.Model });
-        if (!_claudeChats.Save(_claudeChat))
-            HistoryStatus = "This Claude chat's local copy could not be saved, so a reopened chat may not show its latest messages.";
+        if (!chats.Save(_claudeChat))
+            HistoryStatus = $"This {LocalProviderName} chat's local copy could not be saved, so a reopened chat may not show its latest messages.";
     }
 
     // --- Turns --------------------------------------------------------------------------------
@@ -446,11 +475,11 @@ public sealed partial class AssistantViewModel
         var generation = _sessionGeneration;
         if (_claudeCode is not { State: ClaudeCodeState.Ready } code || _claudeRunner is null || _claudeChat is not { } chat)
         {
-            AddSystem("The message was not sent: Claude Code is not ready. Disconnect and Connect to check it again.");
+            AddSystem($"The message was not sent: {LocalCliName} is not ready. Disconnect and Connect to check it again.");
             SetState(AssistantState.Ready);
             return;
         }
-        var model = SelectedModel is { } selected && ClaudeModels.Any(option => option.Id == selected.Id) ? selected.Id : ClaudeDefaultModel;
+        var model = SelectedModel is { } selected && LocalModels.Any(option => option.Id == selected.Id) ? selected.Id : LocalDefaultModel;
         _claudeStopRequested = false;
         SaveClaudeChat();
 
@@ -469,14 +498,24 @@ public sealed partial class AssistantViewModel
     private async Task LaunchClaudeProcessAsync(CodexAppServerClient client, int generation, string threadId, string turnId, ClaudeCodeStatus code,
         ClaudeChat chat, string model, JsonArray input, bool recovering)
     {
-        ClaudeTurnProcess process;
+        IExternalCliTurn process;
+        var chats = LocalChats;
         try
         {
             var relay = AssistantMcpRelay.Start(_claudeTools, threadId, turnId, AssistantMcpRelay.ForBroker(client));
-            var request = new ClaudeTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, null, InstructionsFor(ActiveToolRevision), input);
-            process = ClaudeTurnProcess.Start(request, relay, threadId, turnId, (method, parameters) => Post(generation, () => OnNotification(method, parameters)),
-                _claudeRunner!, _claudeChats?.LocalAppDataDirectory,
-                session => _dispatcher.BeginInvoke(() => RecordClaudeSessionStarted(threadId, session)));
+            void Notify(string method, JsonElement parameters) => Post(generation, () => OnNotification(method, parameters));
+            if (IsAntigravity)
+            {
+                var request = new AntigravityTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, InstructionsFor(ActiveToolRevision), input);
+                process = AntigravityTurnProcess.Start(request, relay, threadId, turnId, Notify, _claudeRunner!, chats?.LocalAppDataDirectory,
+                    session => _dispatcher.BeginInvoke(() => RecordLocalSessionStarted(chats, threadId, chat.SessionId, session)));
+            }
+            else
+            {
+                var request = new ClaudeTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, null, InstructionsFor(ActiveToolRevision), input);
+                process = ClaudeTurnProcess.Start(request, relay, threadId, turnId, Notify, _claudeRunner!, chats?.LocalAppDataDirectory,
+                    session => _dispatcher.BeginInvoke(() => RecordLocalSessionStarted(chats, threadId, session, session)));
+            }
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException
                                        or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
@@ -486,7 +525,7 @@ public sealed partial class AssistantViewModel
                 _claudeTurn = null;
                 _claudeTurnId = null;
             }
-            AddSystem("Claude Code could not start: " + Shorten(ex.Message, 200));
+            AddSystem(LocalCliName + " could not start: " + Shorten(ex.Message, 200));
             await EndExternalTurnAsync(client, threadId, turnId, "failed");
             RaiseCommands();
             return;
@@ -499,13 +538,13 @@ public sealed partial class AssistantViewModel
     }
 
     private async Task FinishClaudeTurnAsync(CodexAppServerClient client, int generation, string threadId, string turnId,
-        ClaudeTurnProcess process, ClaudeCodeStatus code, ClaudeChat chat, string model, JsonArray input, bool recovered)
+        IExternalCliTurn process, ClaudeCodeStatus code, ClaudeChat chat, string model, JsonArray input, bool recovered)
     {
         var result = await process.Completion;
         // Once Claude Code reported this session, later turns resume it, even if this session has since closed. Only an
         // allowed init proves that: a session id echoed by a refused init or a failed start was never created.
         if (!chat.SessionStarted && result.SessionReported && _claudeChat?.ThreadId == chat.ThreadId && _claudeChat.SessionId == chat.SessionId)
-            _claudeChat = _claudeChat with { SessionStarted = true };
+            _claudeChat = _claudeChat with { SessionId = result.SessionId.Length > 0 ? result.SessionId : chat.SessionId, SessionStarted = true };
 
         if (result.Outcome == ClaudeTurnOutcome.SessionMissing && chat.SessionStarted)
         {
@@ -516,12 +555,12 @@ public sealed partial class AssistantViewModel
                 && generation == _sessionGeneration && !_isShutDown && !_claudeStopRequested && _threadId == threadId
                 && _turns?.ActiveTurnId == turnId)
             {
-                AddSystem(ClaudeSessionReplacedText);
+                AddSystem(IsAntigravity ? AntigravitySessionReplacedText : ClaudeSessionReplacedText);
                 SaveClaudeChat();
                 await LaunchClaudeProcessAsync(client, generation, threadId, turnId, code, fresh, model, input, recovering: true);
                 return;
             }
-            result = result with { Message = ClaudeSessionMissingText };
+            result = result with { Message = IsAntigravity ? AntigravitySessionMissingText : ClaudeSessionMissingText };
         }
 
         if (ReferenceEquals(_claudeTurn, process))
@@ -543,7 +582,7 @@ public sealed partial class AssistantViewModel
             case ClaudeTurnOutcome.SignInNeeded:
                 AddSystem(result.Message);
                 _claudeCode = null;
-                ClaudeStatusText = DescribeClaudeCode(new ClaudeCodeStatus(ClaudeCodeState.SignedOut));
+                ClaudeStatusText = DescribeLocalCli(new ClaudeCodeStatus(ClaudeCodeState.SignedOut));
                 AccountText = ClaudeStatusText;
                 break;
             case ClaudeTurnOutcome.Refused or ClaudeTurnOutcome.Failed or ClaudeTurnOutcome.SessionMissing:
@@ -602,14 +641,15 @@ public sealed partial class AssistantViewModel
     internal const string ClaudePartialExportText =
         "This is only the part of the chat the launcher kept locally: older messages were dropped or long ones shortened, as marked.";
 
-    internal static string BuildClaudeExport(string title, IEnumerable<ClaudeChatMessage> messages, DateTimeOffset now, bool partial = false)
+    internal static string BuildClaudeExport(string title, IEnumerable<ClaudeChatMessage> messages, DateTimeOffset now, bool partial = false,
+        string provider = ClaudeRole)
     {
         var builder = new StringBuilder();
         builder.Append("# ").AppendLine(title).AppendLine();
         builder.Append("Exported from the DwemerDistro Launcher on ").Append(now.ToString("yyyy-MM-dd HH:mm 'UTC'"))
-            .AppendLine(". Local Claude chat, from the launcher's own copy.").AppendLine();
+            .AppendLine($". Local {provider} chat, from the launcher's own copy.").AppendLine();
         if (partial) builder.AppendLine(ClaudePartialExportText).AppendLine();
-        foreach (var message in messages.Where(message => message.Role is "You" or ClaudeRole))
+        foreach (var message in messages.Where(message => message.Role == "You" || message.Role == provider))
             builder.Append("## ").AppendLine(message.Role).AppendLine().AppendLine(message.Text.TrimEnd()).AppendLine();
         return builder.ToString();
     }
