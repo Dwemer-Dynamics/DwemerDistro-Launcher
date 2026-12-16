@@ -2248,8 +2248,23 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 {
                     modsAttempted = true;
                     SetSystemUpdateRunningButtonText(null);
+                    var versionBefore = product.InstalledVersion;
+                    var channelBefore = product.UpdateTargetChannel;
                     var outcome = await RunServerOperationAsync(product, ServerOperation.Update, branch, forceGitUpdates)
                         .ConfigureAwait(true);
+                    // The operation re-reads status, so a new version or release here is what is now installed.
+                    var versionAfter = product.InstalledVersion;
+                    if (outcome == ServerOperationOutcome.Succeeded &&
+                        !string.IsNullOrWhiteSpace(versionAfter) &&
+                        (versionAfter != versionBefore || channelBefore != branch))
+                    {
+                        var beta = branch is ServerBranchChannel.Dev or ServerBranchChannel.Unstable;
+                        QueueBackgroundTask(
+                            "Release notes",
+                            cancellationToken => OpenUpdatedReleasePageAsync(product.GameKey, versionAfter, beta, cancellationToken),
+                            StartupVersionCheckTimeout);
+                    }
+
                     if (outcome == ServerOperationOutcome.Skipped)
                     {
                         skippedMods.Add(product.DisplayName);
