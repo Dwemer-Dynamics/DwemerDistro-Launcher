@@ -29,7 +29,7 @@ public sealed partial class AssistantViewModel
     internal const string OpenRouterKeyProvider = "openrouter";
     internal const string OpenRouterKeyOrigin = "https://openrouter.ai:443";
     internal const string OpenRouterCoreTooOldText = "Update DwemerDistro Core to use OpenRouter. Run Update Distro in Settings > First-Time Setup, then Connect again.";
-    internal const string OpenRouterDefaultModel = "z-ai/glm-5.3";
+    internal const string OpenRouterDefaultModel = "z-ai/glm-5.4";
     internal const string OpenRouterIdleText = "Press Connect to use your global OpenRouter key from API Keys.";
     private const string OpenRouterKeyInUseText = "Uses your global OpenRouter key from API Keys. DwemerDistro reads it on each message.";
     // Core appends these under "Launcher instructions" and refuses more than 32 KiB.
@@ -37,6 +37,9 @@ public sealed partial class AssistantViewModel
 
     internal static readonly AssistantModelOption[] OpenRouterModels =
     [
+        new(OpenRouterDefaultModel, "GLM 5.4 (Z.ai)"),
+        new("openai/gpt-6.3-astra", "GPT-6.3 Astra (OpenAI)"),
+        new("anthropic/claude-fable-5.2", "Claude Fable 5.2 (Anthropic)"),
         // Text only: images are not attached while it is chosen. Earlier Gemma chats still open; Gemma is no longer offered.
         new("z-ai/glm-5.3", "GLM 5.3 (Z.ai)", SupportsImages: false),
         new("openai/gpt-6.1-sol", "GPT-6.1 Sol (OpenAI)"),
@@ -323,11 +326,12 @@ public sealed partial class AssistantViewModel
     /// </summary>
     private async Task StartOpenRouterSessionAsync(CodexAppServerClient client)
     {
-        var previous = SelectedModel?.Id;
+        var previousThread = _threadId;
+        var previousModel = SelectedModel?.Id;
         await EnsureOpenRouterThreadAsync(client);
         if (!ReferenceEquals(_client, client)) return;
-        // The chat's own saved model wins; the picker's previous choice only seeds a chat that has none.
-        var preferred = _openRouterChat?.Model is { } saved && Models.Any(model => model.Id == saved) ? saved : previous ?? OpenRouterDefaultModel;
+        // Keep an unsent choice only when reconnecting to the same chat.
+        var preferred = _openRouterChat?.Model ?? (previousThread == _threadId ? previousModel : OpenRouterDefaultModel);
         SelectedModel = Models.FirstOrDefault(model => model.Id == preferred) ?? Models.FirstOrDefault(model => model.Id == OpenRouterDefaultModel) ?? Models.First();
         await LoadOpenRouterKeysAsync();
         if (!ReferenceEquals(_client, client)) return;
