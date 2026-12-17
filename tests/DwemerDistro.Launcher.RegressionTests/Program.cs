@@ -8814,8 +8814,9 @@ finally
                            + "],\"providers\":{\"openrouter\":{\"kind\":\"openrouter\",\"origin\":\"https://openrouter.ai:443\",\"test_supported\":true}}}}";
                 return Task.FromResult(System.Text.Json.JsonSerializer.Deserialize<ApiKeysResult>(json, ApiKeysService.JsonOptions)!);
             }
-            var models = "\"models\":[{\"id\":\"z-ai/glm-5.3\",\"label\":\"GLM 5.3 (Z.ai) via OpenRouter\"},{\"id\":\"openai/gpt-6.1-sol\",\"label\":\"x\"},"
-                         + "{\"id\":\"anthropic/claude-sonnet-5.5\",\"label\":\"y\"}]";
+            string[] presetIds = ["z-ai/glm-5.4", "openai/gpt-6.3-astra", "anthropic/claude-fable-5.2",
+                                  "z-ai/glm-5.3", "openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5"];
+            var models = "\"models\":" + System.Text.Json.JsonSerializer.Serialize(presetIds.Select(id => new { id }));
             var turnCount = 0;
             var turnsList = "{\"data\":[],\"nextCursor\":null,\"backwardsCursor\":null,\"compacted\":0}";
             var offersOpenRouter = false;
@@ -8849,17 +8850,19 @@ finally
             Assert(orVm.Providers[3] is { Id: "openrouter", IsAvailable: true, Label: "OpenRouter" } && !orVm.IsOpenRouter && keyReads == 0,
                 "OpenRouter is offered when its stores and key source exist; nothing is read before Connect.");
             orVm.SelectedProvider = orVm.Providers[3];
-            Assert(orVm.IsOpenRouter && !orVm.IsChatGptSignInShown && orVm.Models.Select(m => m.Id).SequenceEqual(new[]
-                       { "z-ai/glm-5.3", "openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5" }) && orVm.SelectedModel?.Id == "z-ai/glm-5.3",
-                "OpenRouter offers exactly Core's three fixed presets, GLM 5.3 by default and no Gemma, and no ChatGPT sign-in.");
-            Assert(!orVm.CanAttachImages && orVm.Models.Where(m => m.Id != "z-ai/glm-5.3").All(m => m.SupportsImages)
+            Assert(orVm.IsOpenRouter && !orVm.IsChatGptSignInShown && orVm.Models.Select(m => m.Id).SequenceEqual(presetIds)
+                && orVm.SelectedModel?.Id == "z-ai/glm-5.4", "The picker defaults to GLM 5.4 and offers all six presets.");
+            Assert(orVm.CanAttachImages && orVm.Models.Where(m => m.Id != "z-ai/glm-5.3").All(m => m.SupportsImages)
                 && orVm.OpenRouterConnectionText == "Not connected" && !orVm.IsOpenRouterConnected && !orVm.IsOpenRouterKeyMissing,
                 "GLM 5.3 is text only while the other presets keep images; before Connect the status says Not connected.");
             await orVm.ConnectAsync();
             Assert(orVm.State == AssistantState.RuntimeAbsent && orVm.StatusDetail == AssistantViewModel.OpenRouterCoreTooOldText && orCli.ServedTask is null,
                 "A Core whose external engine lacks openrouter gets a clean update message and no session.");
             offersOpenRouter = true;
+            orVm.SelectedModel = orVm.Models.First(m => m.Id == "openai/gpt-6.3-astra");
             await orVm.ConnectAsync();
+            Assert(orVm.SelectedModel?.Id == "z-ai/glm-5.4" && orVm.Models.Select(m => m.Id).SequenceEqual(presetIds),
+                "A new chat starts on GLM 5.4 regardless of the previous picker choice.");
             string[] orRequests;
             string orInit;
             lock (orBridge.Requests)
@@ -8916,10 +8919,11 @@ finally
                 "Back from API Keys with one key, the same chat is bound to it once, with a short notice; a page shown with a key in use reads nothing.");
 
             // GLM 5.3 reads text only: an image is refused at the composer, and one attached under another model is not sent with it.
+            orVm.SelectedModel = orVm.Models.First(m => m.Id == "z-ai/glm-5.3");
             var pixel = System.Windows.Media.Imaging.BitmapSource.Create(2, 2, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, new byte[16], 8);
             orVm.AttachImage(pixel);
             Assert(orVm.Attachments.Count == 0 && orVm.AttachmentFeedback.Contains("reads text only"), "A text-only model is not given an image attachment.");
-            orVm.SelectedModel = orVm.Models.First(m => m.Id == "openai/gpt-6.1-sol");
+            orVm.SelectedModel = orVm.Models.First(m => m.Id == "z-ai/glm-5.4");
             orVm.AttachImage(pixel);
             Assert(orVm.CanAttachImages && orVm.Attachments.Count == 1, "Models that read images still take them.");
             orVm.SelectedModel = orVm.Models.First(m => m.Id == "z-ai/glm-5.3");
@@ -8987,7 +8991,9 @@ finally
                 && !orVm.IsOpenRouterKeyMissing && orVm.OpenRouterKeyStatus == AssistantViewModel.OpenRouterIdleText && orChats.Load(orThread)?.KeyId == keyB,
                 "Disconnected, the key is no longer shown ready or missing; the chat's saved key stays.");
             var readsBeforeReconnect = keyReads;
+            orVm.SelectedModel = orVm.Models.First(m => m.Id == "anthropic/claude-fable-5.2");
             await orVm.ConnectAsync();
+            Assert(orVm.SelectedModel?.Id == "z-ai/glm-5.3", "The saved model wins when reconnecting to an existing chat.");
             Assert(orVm.State == AssistantState.Ready && keyReads == readsBeforeReconnect + 1 && orVm.SelectedOpenRouterKey?.KeyId == keyB
                 && orVm.OpenRouterConnectionText == "Connected", "Reconnect reads key metadata again before the chat's saved key is shown Connected.");
             orVm.DisconnectCommand.Execute(null);
@@ -9018,9 +9024,9 @@ finally
                 && texts.FindIndex(t => t.Contains("dropped the 3 oldest")) < texts.IndexOf("You:check my distro")
                 && texts.IndexOf("OpenRouter:All good.") < texts.FindIndex(t => t.StartsWith("You:again"))
                 && texts.Any(t => t.StartsWith("DwemerDistro:") && t.Contains("provider_credits")) && reopenVm.SelectedOpenRouterKey?.KeyId == keyB
-                && reopenVm.SelectedModel?.Id == "z-ai/glm-5.3",
+                && reopenVm.SelectedModel?.Id == "z-ai/glm-5.4",
                 "A reopened OpenRouter chat pages Core's history (Gemma turns included) oldest first with the dropped-turns notice and turn errors, "
-                + "keeps its saved key, and a retired Gemma choice opens on GLM 5.3.");
+                + "keeps its saved key, and a retired model choice opens on GLM 5.4.");
             await reopenVm.ShutdownAsync();
 
             // A reopened chat whose launcher record is gone keeps its thread and history and is bound to the one global key.
