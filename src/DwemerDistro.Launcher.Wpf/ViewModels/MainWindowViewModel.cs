@@ -4923,7 +4923,8 @@ fi
             return;
         }
 
-        if (!await _wsl.DistroExistsAsync().ConfigureAwait(false))
+        // Stays on the UI thread: the window and message boxes below can only be created there.
+        if (!await _wsl.DistroExistsAsync().ConfigureAwait(true))
         {
             SetCompactDistroStatus(
                 $"{LauncherConstants.DistroName} is not installed, so there is nothing to compact.",
@@ -4941,7 +4942,20 @@ fi
         var progress = new CompactDistroProgress(NormalizeDistroVhdxPath(_wsl.GetDistroVhdxPath()), alreadyConfirmed);
         _compactProgress = progress;
         CompactDistroCommand.RaiseCanExecuteChanged();
-        ShowCompactDistroWindow();
+        try
+        {
+            ShowCompactDistroWindow();
+        }
+        catch (Exception ex)
+        {
+            // A run whose window never opened would otherwise stay "Running" and block Compact Distro until restart.
+            _compactProgress = null;
+            CompactDistroCommand.RaiseCanExecuteChanged();
+            AppendLog($"Compact Distro could not open its window: {ex.Message}{Environment.NewLine}", "red");
+            SetCompactDistroStatus("Could not start. Nothing was deleted or changed.", CompactDistroErrorColor);
+            return;
+        }
+
         if (!alreadyConfirmed)
         {
             _ = EstimateCompactDistroReclaimAsync(progress);
