@@ -275,6 +275,14 @@ try
         "Malformed host overrides must not leak user information.");
     Assert(!DiagnosticEvidenceService.Sanitize("https://user:private@example.com/api?key=hidden\npassword=hidden").Contains("hidden"),
         "New evidence must redact credential assignments and URL queries.");
+    var reportPath = Path.Combine(logDirectory, "diagnostics.txt");
+    const string localEvidence = "127.0.0.1:8080 10.1.2.3 172.31.0.2 192.168.1.1 169.254.1.2 ::1 fd00::1 fe80::2%3 0.0.0.0 [::]:80";
+    const string metadata = "Version: 3.5.20.0 2026-12-17T12:34:56Z host.example:443";
+    await DiagnosticEvidenceService.WriteReportAsync(reportPath,
+        ["client 203.0.113.5:4321\nhttps://[2001:db8::1]:8443/api", """{"ip":"::ffff:203.0.113.5"}""", localEvidence, metadata]);
+    Assert(File.ReadAllLines(reportPath).SequenceEqual([
+        "client [PUBLIC-IP]:4321", "https://[PUBLIC-IP]:8443/api", """{"ip":"[PUBLIC-IP]"}""", localEvidence, metadata]),
+        "Diagnostic files must mask remote addresses in every section and preserve local endpoints and metadata.");
     var chimShell = DiagnosticEvidenceService.ChimExportShell();
     Assert(chimShell.Contains("/usr/sbin/runuser -u www-data -- \"$php_bin\" \"$script\" export 2>/dev/null", StringComparison.Ordinal)
            && chimShell.Contains(DiagnosticEvidenceService.ChimManagedPhp, StringComparison.Ordinal)

@@ -107,8 +107,12 @@ public sealed partial class MainWindowViewModel
                     lines.Add($"Launcher discovery ({game}): [unavailable] {ex.GetType().Name}");
                 }
             }
+            // Keep the port separate from the IPv6 literal when masking the finished report.
+            static string FormatEndpoint((string Host, int Port) target) =>
+                target.Host.Contains(':') ? $"[{target.Host}]:{target.Port}" : $"{target.Host}:{target.Port}";
+
             var windowsResults = await Task.WhenAll(targets.Select(async target =>
-                $"Windows -> {target.Host}:{target.Port}: {await DiagnosticEvidenceService.ProbeTcpAsync(target.Host, target.Port, timeout.Token).ConfigureAwait(false)}")).ConfigureAwait(false);
+                $"Windows -> {FormatEndpoint(target)}: {await DiagnosticEvidenceService.ProbeTcpAsync(target.Host, target.Port, timeout.Token).ConfigureAwait(false)}")).ConfigureAwait(false);
             lines.AddRange(windowsResults);
 
             if (running)
@@ -116,7 +120,7 @@ public sealed partial class MainWindowViewModel
                 // Only validated literal local addresses enter these fixed TCP checks; no INI text is executed.
                 var safeTargets = targets.Where(target => IPAddress.TryParse(target.Host, out var ip) && DiagnosticEvidenceService.IsLocalAddress(ip) && target.Port is > 0 and <= 65535).Take(15);
                 var commands = safeTargets.Select(target =>
-                    $"printf '%s ' 'WSL -> {target.Host}:{target.Port}:'; timeout 1 bash -c ': </dev/tcp/{target.Host}/{target.Port}' 2>/dev/null; echo tcp_exit=$?");
+                    $"printf '%s ' 'WSL -> {FormatEndpoint(target)}:'; timeout 1 bash -c ': </dev/tcp/{target.Host}/{target.Port}' 2>/dev/null; echo tcp_exit=$?");
                 var result = await _wsl.RunBashAsync(string.Join("; ", commands), loginShell: false, cancellationToken: timeout.Token).ConfigureAwait(false);
                 lines.Add(result.StandardOutput);
                 lines.Add("WSL TCP exit: 0=connected, 124=timed out, other=unreachable/error; no application request was sent.");

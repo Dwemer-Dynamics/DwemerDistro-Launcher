@@ -3930,7 +3930,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             ?? throw new InvalidOperationException("The diagnostic output path has no directory.");
         Directory.CreateDirectory(outputDir);
         lines.InsertRange(4, summary.Format());
-        await File.WriteAllLinesAsync(outputPath, lines).ConfigureAwait(false);
+        await DiagnosticEvidenceService.WriteReportAsync(outputPath, lines).ConfigureAwait(false);
         AppendLog($"Diagnostic file created: {outputPath}{Environment.NewLine}", "green");
         if (openOutputFolder)
         {
