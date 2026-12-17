@@ -227,6 +227,35 @@ inventory('/var/www/html')
         return Regex.Replace(text, @"(?:hf_|sk-)[A-Za-z0-9_-]{16,}", "[redacted]", RegexOptions.None, TimeSpan.FromSeconds(1));
     }
 
+    // Find bounded candidates in free text. Exclude hostnames and explicitly labelled four-part versions.
+    private const string DottedQuad = @"(?:[0-9]{1,3}\.){3}[0-9]{1,3}";
+    private const string VersionPrefix = @"(?<!\b(?:version|ver|build)[""']?[ \t]{0,8}[:=]?[ \t]{0,8}[""']?)";
+    private const string IPv6Candidate = @"(?=[0-9a-f]|::)(?:[0-9a-f]{0,4}:){2,7}(?:" + DottedQuad + @"|[0-9a-f]{1,4}|(?<=::))";
+    private static readonly Regex ReportAddress = new(
+        @"(?<![\w.])(?:" + VersionPrefix + DottedQuad + "|" + IPv6Candidate + @")(?!\w|\.\w)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+
+    // Mask every section at export, without changing the source logs or which targets can be probed.
+    internal static Task WriteReportAsync(string path, IEnumerable<string> lines) =>
+        File.WriteAllLinesAsync(path, lines.Select(MaskPublicAddresses));
+
+    private static string MaskPublicAddresses(string text)
+    {
+        return ReportAddress.Replace(text, match =>
+        {
+            if (!IPAddress.TryParse(match.ValueSpan, out var address)) return match.Value;
+            if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+            if (IsLocalAddress(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ||
+                address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal ||
+                address.GetAddressBytes() is [169, 254, _, _])
+                return match.Value;
+
+            var end = match.Index + match.Length;
+            return match.Index > 0 && text[match.Index - 1] == '[' && end < text.Length && text[end] == ']'
+                ? "PUBLIC-IP" : "[PUBLIC-IP]";
+        });
+    }
+
     internal static bool IsLocalAddress(IPAddress address)
     {
         if (IPAddress.IsLoopback(address)) return true;
