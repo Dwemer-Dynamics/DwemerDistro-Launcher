@@ -8815,7 +8815,8 @@ finally
                 return Task.FromResult(System.Text.Json.JsonSerializer.Deserialize<ApiKeysResult>(json, ApiKeysService.JsonOptions)!);
             }
             string[] presetIds = ["z-ai/glm-5.4", "openai/gpt-6.3-astra", "anthropic/claude-fable-5.2",
-                                  "z-ai/glm-5.3", "openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5"];
+                                  "z-ai/glm-5.3", "openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5",
+                                  "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash"];
             var models = "\"models\":" + System.Text.Json.JsonSerializer.Serialize(presetIds.Select(id => new { id }));
             var turnCount = 0;
             var turnsList = "{\"data\":[],\"nextCursor\":null,\"backwardsCursor\":null,\"compacted\":0}";
@@ -8830,6 +8831,8 @@ finally
                     "ddistro/external/turn/start" => JsonNode.Parse("{\"turn\":{\"id\":\"or-turn-" + Interlocked.Increment(ref turnCount) + "\",\"status\":\"inProgress\"},"
                         + "\"model\":\"" + parameters["model"]!.GetValue<string>() + "\",\"keyId\":\"" + parameters["keyId"]!.GetValue<string>() + "\"}"),
                     "ddistro/external/thread/turns/list" => JsonNode.Parse(turnsList),
+                    "ddistro/external/providers/list" => JsonNode.Parse("{\"model\":\"" + parameters["model"]!.GetValue<string>()
+                        + "\",\"providers\":[{\"tag\":\"examplehost/fast\",\"name\":\"Example Host\",\"completionPrice\":6.6,\"uptime\":99.5}]}"),
                     "turn/interrupt" => new JsonObject(),
                     _ => null
                 }
@@ -8839,7 +8842,8 @@ finally
                 Script = command => command == "capabilities"
                     ? "{\"schema_version\":1,\"ok\":true,\"data\":{\"assistant_api\":{\"version\":1},\"features\":{\"agent\":true,\"assistant_tools\":true,"
                       + "\"assistant_external_engine\":true},\"assistant_tools\":{\"tools\":[{\"name\":\"ddistro_read\",\"mutates\":false}]},"
-                      + "\"assistant_external_engine\":{\"revision\":2,\"engines\":[\"claude\"" + (offersOpenRouter ? ",\"openrouter\"" : string.Empty) + "],\"reserved_engines\":[]}}}"
+                      + "\"assistant_external_engine\":{\"revision\":2,\"engines\":[\"claude\"" + (offersOpenRouter ? ",\"openrouter\"" : string.Empty) + "],\"reserved_engines\":[],"
+                      + "\"methods\":[\"ddistro/external/providers/list\"]}}}"
                     : command.StartsWith("changes prepare")
                     ? "{\"schema_version\":1,\"ok\":true,\"data\":{\"task_id\":\"99999999-8888-7777-6666-555555555555\",\"diagnostic_only\":true}}"
                     : null
@@ -8851,7 +8855,7 @@ finally
                 "OpenRouter is offered when its stores and key source exist; nothing is read before Connect.");
             orVm.SelectedProvider = orVm.Providers[3];
             Assert(orVm.IsOpenRouter && !orVm.IsChatGptSignInShown && orVm.Models.Select(m => m.Id).SequenceEqual(presetIds)
-                && orVm.SelectedModel?.Id == "z-ai/glm-5.4", "The picker defaults to GLM 5.4 and offers all six presets.");
+                && orVm.SelectedModel?.Id == "z-ai/glm-5.4", "The picker defaults to GLM 5.4 and offers all eight presets.");
             Assert(orVm.CanAttachImages && orVm.Models.Where(m => m.Id != "z-ai/glm-5.3").All(m => m.SupportsImages)
                 && orVm.OpenRouterConnectionText == "Not connected" && !orVm.IsOpenRouterConnected && !orVm.IsOpenRouterKeyMissing,
                 "GLM 5.3 is text only while the other presets keep images; before Connect the status says Not connected.");
@@ -8949,7 +8953,11 @@ finally
             await WaitUntilAsync(() => orVm.State == AssistantState.Streaming);
             Assert(!orVm.CanSwitchProvider && !orVm.CanChooseOpenRouterKey, "Provider and key cannot change during a turn.");
             System.Text.Json.JsonElement Note(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement;
+            var detailBeforeThinking = orVm.StatusDetail;
+            orVm.OnNotification("ddistro/external/thinking", Note("{\"threadId\":\"" + orThread + "\",\"turnId\":\"or-turn-1\"}"));
+            Assert(orVm.StatusDetail == AssistantViewModel.OpenRouterThinkingText, "Core's thinking signal shows in the status line while the model reasons.");
             orVm.OnNotification("item/started", Note("{\"threadId\":\"" + orThread + "\",\"turnId\":\"or-turn-1\",\"item\":{\"type\":\"agentMessage\",\"id\":\"or-turn-1:1\",\"text\":\"\"}}"));
+            Assert(orVm.StatusDetail == detailBeforeThinking, "The status line returns once the answer starts.");
             orVm.OnNotification("item/agentMessage/delta", Note("{\"threadId\":\"" + orThread + "\",\"turnId\":\"or-turn-1\",\"itemId\":\"or-turn-1:1\",\"delta\":\"All \"}"));
             orVm.OnNotification("item/completed", Note("{\"threadId\":\"" + orThread + "\",\"turnId\":\"or-turn-1\",\"item\":{\"type\":\"agentMessage\",\"id\":\"or-turn-1:1\",\"text\":\"All good.\"}}"));
             orVm.OnNotification("account/login/completed", Note("{\"success\":true}"));
@@ -8967,6 +8975,11 @@ finally
                 && orVm.Transcript.Any(item => item.Role == "DwemerDistro" && item.Text.Contains("could not be saved") && item.Text.Contains("(history_unsaved)")),
                 "Core's notifications render as OpenRouter's reply, and an error on a completed turn is still shown.");
 
+            await WaitUntilAsync(() => orVm.OpenRouterProviders.Count == 2);
+            Assert(orVm.IsOpenRouterProviderShown && orVm.OpenRouterProviders[0] == AssistantViewModel.OpenRouterAutoProvider
+                && orVm.OpenRouterProviders[1] is { Tag: "examplehost/fast", Display: "Example Host fast · $6.6/M out · 99.5% up" },
+                "A Core that lists hosts offers Auto first, then the model's hosts with price and uptime.");
+            orVm.SelectedOpenRouterProvider = orVm.OpenRouterProviders[1];
             orVm.InputText = "second";
             orVm.SendCommand.Execute(null);
             await WaitUntilAsync(() => orVm.State == AssistantState.Streaming && Volatile.Read(ref turnCount) == 2);
@@ -8975,6 +8988,9 @@ finally
             await WaitUntilAsync(() => { lock (orBridge.Requests) return orBridge.Requests.Contains("turn/interrupt:" + orThread); });
             string interruptBody;
             lock (orBridge.Requests) interruptBody = orBridge.Bodies.FirstOrDefault(body => body.StartsWith("turn/interrupt ")) ?? string.Empty;
+            lock (orBridge.Requests)
+                Assert(orBridge.Bodies.Last(body => body.StartsWith("ddistro/external/turn/start ")).Contains("\"provider\":\"examplehost/fast\""),
+                    "A chosen host is sent with the turn; Auto sends none.");
             await CompleteOpenRouterTurn("{\"threadId\":\"" + orThread + "\",\"turn\":{\"id\":\"or-turn-2\",\"status\":\"interrupted\"}}");
             orVm.OnNotification("turn/completed", Note("{\"threadId\":\"" + Guid.NewGuid() + "\",\"turn\":{\"id\":\"stale\",\"status\":\"failed\",\"error\":{\"code\":\"provider_auth\",\"message\":\"x\"}}}"));
             lock (orBridge.Requests) orRequests = orBridge.Requests.ToArray();

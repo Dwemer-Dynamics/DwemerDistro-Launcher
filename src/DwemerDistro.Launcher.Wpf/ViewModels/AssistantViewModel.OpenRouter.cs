@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,6 +11,12 @@ namespace DwemerDistro.Launcher.Wpf.ViewModels;
 public sealed record OpenRouterKeyOption(string KeyId, string Label)
 {
     public string Display => $"{Label} ({KeyId[..8]})";
+    public override string ToString() => Display;
+}
+
+/// <summary>One OpenRouter host for the chosen model by its endpoint slug, or Auto (no slug): OpenRouter picks the fastest host.</summary>
+public sealed record OpenRouterProviderOption(string? Tag, string Display)
+{
     public override string ToString() => Display;
 }
 
@@ -34,6 +41,9 @@ public sealed partial class AssistantViewModel
     private const string OpenRouterKeyInUseText = "Uses your global OpenRouter key from API Keys. DwemerDistro reads it on each message.";
     // Core appends these under "Launcher instructions" and refuses more than 32 KiB.
     internal const int MaxOpenRouterInstructionsBytes = 32 * 1024;
+    internal const string OpenRouterProvidersMethod = "ddistro/external/providers/list";
+    internal const string OpenRouterThinkingText = "The model is thinking before it answers…";
+    internal static readonly OpenRouterProviderOption OpenRouterAutoProvider = new(null, "Auto (fastest)");
 
     internal static readonly AssistantModelOption[] OpenRouterModels =
     [
@@ -43,7 +53,9 @@ public sealed partial class AssistantViewModel
         // Text only: images are not attached while it is chosen. Earlier Gemma chats still open; Gemma is no longer offered.
         new("z-ai/glm-5.3", "GLM 5.3 (Z.ai)", SupportsImages: false),
         new("openai/gpt-6.1-sol", "GPT-6.1 Sol (OpenAI)"),
-        new("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5 (Anthropic)")
+        new("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5 (Anthropic)"),
+        new("z-ai/glm-5.3-flash", "GLM 5.3 Flash (Z.ai)"),
+        new("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash (DeepSeek)")
     ];
 
     private readonly IAssistantStateStore? _openRouterStore;
@@ -58,6 +70,12 @@ public sealed partial class AssistantViewModel
     private int _openRouterKeyCheck;
     private bool _openRouterKeysFailed;
     private string _openRouterKeyStatus = OpenRouterIdleText;
+    // Core lists hosts per model (ddistro/external/providers/list); an older Core offers Auto only.
+    private bool _openRouterProvidersOffered;
+    private int _openRouterProviderCheck;
+    private OpenRouterProviderOption _selectedOpenRouterProvider = OpenRouterAutoProvider;
+    // The status line shown before "thinking" replaced it, restored when the answer starts.
+    private string? _detailBeforeThinking;
 
     public bool IsOpenRouter => _selectedProvider.Id == OpenRouterProviderId;
 
@@ -121,6 +139,21 @@ public sealed partial class AssistantViewModel
         : !_openRouterKeysRead ? "Connecting…"
         : "No key";
 
+    /// <summary>Auto first, then the chosen model's hosts from Core, cheapest output first. Reset to Auto when the model changes.</summary>
+    public ObservableCollection<OpenRouterProviderOption> OpenRouterProviders { get; } = [OpenRouterAutoProvider];
+
+    /// <summary>The host the next message is sent to; Auto lets OpenRouter pick the fastest one.</summary>
+    public OpenRouterProviderOption? SelectedOpenRouterProvider
+    {
+        get => _selectedOpenRouterProvider;
+        set
+        {
+            if (value is not null) SetProperty(ref _selectedOpenRouterProvider, value);
+        }
+    }
+
+    public bool IsOpenRouterProviderShown => IsOpenRouter && _openRouterProvidersOffered;
+
     public bool CanChooseOpenRouterKey => IsOpenRouter && CanSwitchProvider && !_openRouterKeysLoading && OpenRouterKeys.Count > 0;
 
     public AsyncRelayCommand ReloadOpenRouterKeysCommand { get; private set; } = null!;
@@ -164,6 +197,7 @@ public sealed partial class AssistantViewModel
         OnPropertyChanged(nameof(IsOpenRouter));
         OnPropertyChanged(nameof(IsAccountTextShown));
         OnPropertyChanged(nameof(CanChooseOpenRouterKey));
+        OnPropertyChanged(nameof(IsOpenRouterProviderShown));
         RaiseOpenRouterConnection();
         ReloadOpenRouterKeysCommand.RaiseCanExecuteChanged();
         OpenApiKeysCommand.RaiseCanExecuteChanged();
@@ -315,6 +349,10 @@ public sealed partial class AssistantViewModel
         var engines = Prop(Prop(capabilities, "assistant_external_engine"), "engines");
         var offered = AssistantCliService.GetBool(features, "assistant_external_engine") && engines.ValueKind == JsonValueKind.Array
                       && engines.EnumerateArray().Any(engine => engine.ValueKind == JsonValueKind.String && engine.GetString() == OpenRouterEngine);
+        var methods = Prop(Prop(capabilities, "assistant_external_engine"), "methods");
+        _openRouterProvidersOffered = methods.ValueKind == JsonValueKind.Array
+                                      && methods.EnumerateArray().Any(method => method.ValueKind == JsonValueKind.String && method.GetString() == OpenRouterProvidersMethod);
+        OnPropertyChanged(nameof(IsOpenRouterProviderShown));
         if (offered && _toolRevision > 0) return true;
         SetState(AssistantState.RuntimeAbsent, OpenRouterCoreTooOldText);
         return false;
@@ -332,7 +370,10 @@ public sealed partial class AssistantViewModel
         if (!ReferenceEquals(_client, client)) return;
         // Keep an unsent choice only when reconnecting to the same chat.
         var preferred = _openRouterChat?.Model ?? (previousThread == _threadId ? previousModel : OpenRouterDefaultModel);
+        var providerCheck = _openRouterProviderCheck;
         SelectedModel = Models.FirstOrDefault(model => model.Id == preferred) ?? Models.FirstOrDefault(model => model.Id == OpenRouterDefaultModel) ?? Models.First();
+        // A changed model already asked for its hosts; an unchanged one asks here.
+        if (providerCheck == _openRouterProviderCheck) _ = LoadOpenRouterProvidersAsync();
         await LoadOpenRouterKeysAsync();
         if (!ReferenceEquals(_client, client)) return;
         AccountText = OpenRouterConnectionText;
@@ -414,6 +455,57 @@ public sealed partial class AssistantViewModel
         _shownThreadId = threadId;
     }
 
+    /// <summary>
+    /// Lists the selected model's OpenRouter hosts from Core, once per model choice; never polled. Until it answers, or
+    /// when Core is too old or OpenRouter cannot be reached, only Auto is offered and messages still send.
+    /// </summary>
+    private async Task LoadOpenRouterProvidersAsync()
+    {
+        var check = ++_openRouterProviderCheck;
+        OpenRouterProviders.Clear();
+        OpenRouterProviders.Add(OpenRouterAutoProvider);
+        SelectedOpenRouterProvider = OpenRouterAutoProvider;
+        if (!IsOpenRouterProviderShown || _client is not { } client || SelectedModel is not { } model) return;
+        JsonElement result;
+        try
+        {
+            result = await client.RequestAsync(OpenRouterProvidersMethod, new JsonObject { ["model"] = model.Id }, RpcTimeout, _lifetime.Token);
+        }
+        catch (Exception ex) when (ex is AppServerException or OperationCanceledException)
+        {
+            return;
+        }
+        if (check != _openRouterProviderCheck || !ReferenceEquals(_client, client) || _isShutDown) return;
+        if (Prop(result, "providers") is not { ValueKind: JsonValueKind.Array } providers) return;
+        foreach (var provider in providers.EnumerateArray().Take(128))
+        {
+            var tag = AssistantCliService.GetString(provider, "tag");
+            if (tag.Length is 0 or > 256) continue;
+            var name = Shorten(AssistantCliService.GetString(provider, "name") is { Length: > 0 } named ? named : tag, 40);
+            var slash = tag.IndexOf('/');
+            var text = slash > 0 ? $"{name} {tag[(slash + 1)..]}" : name;
+            if (Prop(provider, "completionPrice") is { ValueKind: JsonValueKind.Number } price)
+                text += " · $" + price.GetDouble().ToString("0.###", CultureInfo.InvariantCulture) + "/M out";
+            if (Prop(provider, "uptime") is { ValueKind: JsonValueKind.Number } uptime)
+                text += " · " + uptime.GetDouble().ToString("0.#", CultureInfo.InvariantCulture) + "% up";
+            OpenRouterProviders.Add(new OpenRouterProviderOption(tag, text));
+        }
+    }
+
+    /// <summary>Core said the model is reasoning before any answer text: the status line says so until the answer starts.</summary>
+    private void ShowOpenRouterThinking(JsonElement parameters)
+    {
+        if (!IsOpenRouter || State != AssistantState.Streaming || AssistantCliService.GetString(parameters, "threadId") != _threadId) return;
+        if (StatusDetail != OpenRouterThinkingText) _detailBeforeThinking = StatusDetail;
+        StatusDetail = OpenRouterThinkingText;
+    }
+
+    /// <summary>The answer or a tool call started: a "thinking" status line goes back to what it said before.</summary>
+    private void EndOpenRouterThinking()
+    {
+        if (StatusDetail == OpenRouterThinkingText) StatusDetail = _detailBeforeThinking ?? string.Empty;
+    }
+
     /// <summary>A resumed chat whose binding record was lost; it is bound only to a sole configured global key.</summary>
     private bool OpenRouterBindingLost => _openRouterChat is { KeyId: null, Model: not null };
 
@@ -457,6 +549,7 @@ public sealed partial class AssistantViewModel
         {
             ["threadId"] = threadId, ["model"] = model.Id, ["keyId"] = key.KeyId, ["input"] = input, ["instructions"] = instructions
         };
+        if (SelectedOpenRouterProvider?.Tag is { } provider) turn["provider"] = provider;
         if (Encoding.UTF8.GetByteCount(turn.ToJsonString()) > AssistantAttachments.MaxTurnWireBytes)
         {
             AddSystem("The message was not sent: with its attachments it is too large. Remove an attachment and send again.");
@@ -484,6 +577,7 @@ public sealed partial class AssistantViewModel
             "provider_refused" => "OpenRouter refused this request for this key or model.",
             "provider_request" => "OpenRouter did not accept this request for this model.",
             "provider_unavailable" => "OpenRouter or this model is busy or unavailable. Try again later.",
+            "provider_stalled" => "The OpenRouter host stopped sending. Send again, or choose another provider.",
             "provider_redirect" => "OpenRouter answered with a redirect, which DwemerDistro never follows.",
             "network_error" or "incomplete_response" or "malformed_response" or "response_too_large" or "provider_error" or "provider_finish" =>
                 "The response may be incomplete and nothing was retried. Check what ran before sending again.",
