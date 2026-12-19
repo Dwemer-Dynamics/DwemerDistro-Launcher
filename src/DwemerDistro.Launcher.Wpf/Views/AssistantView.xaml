@@ -822,6 +822,14 @@
                                               Style="{StaticResource GameCenter.ComboBox}" MinWidth="150" MaxWidth="240" ToolTip="{Binding SelectedModel.Id}"
                                               AutomationProperties.LabeledBy="{Binding ElementName=ModelLabel}"
                                               AutomationProperties.HelpText="Models offered for the selected provider. Used from the next message." />
+                                    <StackPanel Orientation="Horizontal" Margin="12,0,0,0"
+                                                Visibility="{Binding IsOpenRouterProviderShown, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock x:Name="OpenRouterProviderLabel" Text="Host" Style="{StaticResource Assistant.Label}" />
+                                        <ComboBox ItemsSource="{Binding OpenRouterProviders}" SelectedItem="{Binding SelectedOpenRouterProvider}" DisplayMemberPath="Display"
+                                                  Style="{StaticResource GameCenter.ComboBox}" MinWidth="130" MaxWidth="300" ToolTip="{Binding SelectedOpenRouterProvider.Tag}"
+                                                  AutomationProperties.LabeledBy="{Binding ElementName=OpenRouterProviderLabel}"
+                                                  AutomationProperties.HelpText="The OpenRouter host that serves this model. Auto picks the fastest. Used from the next message." />
+                                    </StackPanel>
                                 </StackPanel>
                                 <TextBlock x:Name="InputLengthText" Text="{Binding InputLengthText}" VerticalAlignment="Center" Margin="0,0,14,2"
                                            FontSize="11.5" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">

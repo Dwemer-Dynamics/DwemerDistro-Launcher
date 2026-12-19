@@ -871,6 +871,7 @@ public sealed partial class AssistantViewModel : ObservableObject
             if (!SetProperty(ref _selectedModel, value)) return;
             OnPropertyChanged(nameof(CanAttachImages));
             if (IsOpenRouter && SelectedOpenRouterKey is not null) PushWebEngine();
+            if (IsOpenRouter && _client is not null) _ = LoadOpenRouterProvidersAsync();
         }
     }
 
@@ -3861,7 +3862,11 @@ public sealed partial class AssistantViewModel : ObservableObject
         switch (method)
         {
             case "item/started" when ItemOf(parameters, out var type, out var id) && type == "agentMessage":
+                EndOpenRouterThinking();
                 if (FindItem(id) is null) AddItem(new AssistantTranscriptItem(AgentRole, string.Empty, id));
+                break;
+            case "ddistro/external/thinking":
+                ShowOpenRouterThinking(parameters);
                 break;
             case "item/agentMessage/delta":
                 var itemId = AssistantCliService.GetString(parameters, "itemId");
@@ -3913,6 +3918,7 @@ public sealed partial class AssistantViewModel : ObservableObject
                 }
                 break;
             case "item/started" when ItemOf(parameters, out var type, out var id) && type == "dynamicToolCall":
+                EndOpenRouterThinking();
                 if (_threadId is not null && AssistantCliService.GetString(parameters, "threadId") == _threadId)
                     TrackServiceRestart(Prop(parameters, "item"), id, started: true);
                 if (FindItem(id) is null) AddActivity(DescribeToolCall(Prop(parameters, "item")), id);
