@@ -38,6 +38,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         new("minimev2", "MiniMe v2", "/home/dwemer/minimev2", null, "start"),
         new("pipertts", "Piper-TTS", "/home/dwemer/piper", "/home/dwemer/piper/conf.sh", "start"),
         new("parakeet", "Parakeet STT", "/home/dwemer/parakeet-api-server", "/home/dwemer/parakeet-api-server/conf.sh", "start"),
+        new("comfyui", "ComfyUI", "/home/dwemer/ComfyUI", "/usr/local/bin/ddistro_comfyui", "marker"),
         new("acestep", "ACE-Step music", "/home/dwemer/ace-step", "/home/dwemer/ace-step/conf.sh", "start"),
         new("higgs", "Higgs TTS 3", "/home/dwemer/higgs-tts", "/home/dwemer/higgs-tts/conf.sh", "higgs"),
         new("chatterbox", "Chatterbox", "/home/dwemer/chatterbox", "/home/dwemer/chatterbox/conf.sh", "start"),
@@ -1121,7 +1122,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         builder.AppendLine("    return f'{mode} - Language: {language}'");
         builder.AppendLine();
         builder.AppendLine("def current_configuration(base, kind):");
-        builder.AppendLine("    if kind == 'higgs':");
+        builder.AppendLine("    if kind in ('higgs', 'marker'):");
         builder.AppendLine("        return 'Enabled at startup' if (base / '.enabled').exists() else 'Disabled at startup'");
         builder.AppendLine("    if kind == 'whisper':");
         builder.AppendLine("        return whisper_configuration(base)");
@@ -1405,6 +1406,23 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 artwork: "component-acestep.png",
                 details: ["Downloads about 9.4 GB of models. Uses about 7 GB of VRAM while generating."],
                 port: 8026)));
+
+        sections.Add(CreateSection(
+            "Image Generation",
+            allItems,
+            CreateItem(
+                key: "comfyui",
+                title: "ComfyUI",
+                description: "Generate and edit images locally with reusable visual workflows.",
+                primaryCommand: CreateInstallCommand("comfyui"),
+                supportsNvidiaCuda: true,
+                secondaryActionText: "View Logs",
+                secondaryActionCommand: new RelayCommand(_mainWindowViewModel.ViewComfyLogs),
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("comfyui"),
+                artwork: "component-comfyui.png",
+                details: ["Optional FLUX.2 Klein 9B models download 18.4 GB. GPU memory use varies by workflow."],
+                port: 8188)));
 
         // Core, local language model, and service-extension components share one Services section.
         sections.Add(CreateSection(

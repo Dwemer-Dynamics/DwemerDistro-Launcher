@@ -47,7 +47,7 @@ public sealed partial class MainWindowViewModel
         if (ActivateRunningComponentJob()) return ComponentConfigureOutcome.Cancelled;
         ComponentModes? modes = null;
         LinkedScripts? linked = null;
-        if (componentKey is not ("audiocpp" or "higgs"))
+        if (componentKey is not ("audiocpp" or "higgs" or "comfyui"))
         {
             modes = await ReadComponentModesAsync(componentKey).ConfigureAwait(true);
             if (modes is not { Installed: true })
@@ -65,7 +65,7 @@ public sealed partial class MainWindowViewModel
 
         var progress = new ComponentJobProgress(title, $"Configure {title}",
             "Changes apply now. Turning startup off also stops it and frees its memory.", "Apply");
-        if (componentKey != "minimev2") progress.OfferTerminal();
+        if (componentKey is not ("minimev2" or "comfyui")) progress.OfferTerminal();
         bool enabled;
         if (modes is not null)
         {
@@ -90,7 +90,7 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
-            var marker = componentKey == "higgs" ? $"{HiggsRoot}/.enabled" : "/home/dwemer/audio.cpp/start.sh";
+            var marker = componentKey == "comfyui" ? "/home/dwemer/ComfyUI/.enabled" : componentKey == "higgs" ? $"{HiggsRoot}/.enabled" : "/home/dwemer/audio.cpp/start.sh";
             enabled = (await _wsl.RunDistroAsUserAsync(LauncherConstants.DistroUser, ["test", "-e", marker]).ConfigureAwait(true))
                 .Succeeded;
         }
@@ -99,6 +99,24 @@ public sealed partial class MainWindowViewModel
         string? activeLanguage = null;
         switch (componentKey)
         {
+            case "comfyui":
+                await SetComfyOptionsAsync(progress, true, configure: true);
+                foreach (var verb in new[] { "Start", "Stop", "Restart" })
+                {
+                    progress.AddAction(verb, async () =>
+                    {
+                        var result = await _wsl.RunDistroAsUserAsync(LauncherConstants.DistroUser,
+                            ["/usr/local/bin/ddistro_comfyui", verb.ToLowerInvariant()],
+                            line => RunOnUi(() => progress.ReportLine(line)));
+                        progress.ActionMessage = result.Succeeded ? $"{verb} completed." : $"{verb} failed. See Show details.";
+                    });
+                }
+                progress.AddAction("Open Web UI", () =>
+                {
+                    _processRunner.OpenExternalUrl("http://127.0.0.1:8188/");
+                    return Task.CompletedTask;
+                });
+                break;
             case "higgs":
                 progress.SetOptions("Model", [
                     new ComponentJobOption("keep", "Keep the current model", string.Empty, false),
@@ -131,6 +149,15 @@ public sealed partial class MainWindowViewModel
             return progress.TerminalChosen ? ComponentConfigureOutcome.Terminal : ComponentConfigureOutcome.Cancelled;
         }
 
+        if (componentKey == "comfyui" && progress.NeedsToken)
+        {
+            var saved = await new HuggingFaceTokenService(_wsl).SaveTokenAsync(progress.NewToken.Trim());
+            if (!saved.Succeeded)
+            {
+                progress.Finish(false, "The Hugging Face token was not saved", HuggingFaceTokenService.BuildErrorText(saved));
+                return ComponentConfigureOutcome.Failed;
+            }
+        }
         var script = linked is null
             ? BuildConfigureScript(componentKey, progress, modes, enabled, activeLanguage)
             : BuildLinkedConfigureScript(progress, linked);
@@ -156,7 +183,7 @@ public sealed partial class MainWindowViewModel
                 succeeded ? "green" : "red");
             if (succeeded)
             {
-                progress.Finish(true, "Saved", progress.ShowsStartOption && !progress.StartWithDistro
+                progress.Finish(true, "Saved", progress.ShowsStartOption && !progress.StartWithDistro && enabled
                     ? $"{title} is stopped and does not start with DwemerDistro."
                     : $"{title} uses the new settings.");
             }
@@ -190,6 +217,12 @@ public sealed partial class MainWindowViewModel
             script.Append($"echo '{ModeMarker}'\n/usr/local/bin/ddistro_component update {componentKey} --mode {mode}\n");
             changed = true;
         }
+        if (componentKey == "comfyui" && mode == "klein")
+        {
+            progress.AddStep("Download and verify FLUX.2 Klein", ModelMarker);
+            script.Append($"echo '{ModelMarker}'\nrunuser -u dwemer -- /usr/local/bin/ddistro_comfyui models\n");
+            changed = true;
+        }
         if (componentKey == "higgs" && mode is "full" or "q8")
         {
             progress.AddStep("Download and build the new model", ModelMarker);
@@ -210,6 +243,8 @@ public sealed partial class MainWindowViewModel
             script.Append($"echo '{StartupMarker}'\n");
             script.Append((componentKey, progress.StartWithDistro) switch
             {
+                ("comfyui", true) => "runuser -u dwemer -- /usr/local/bin/ddistro_comfyui enable\n",
+                ("comfyui", false) => "runuser -u dwemer -- /usr/local/bin/ddistro_comfyui disable\n",
                 ("higgs", true) => $"runuser -u dwemer -- {HiggsRoot}/service.sh enable\n",
                 ("higgs", false) => $"{HiggsRoot}/service.sh disable\n",
                 ("audiocpp", true) => "ln -sfn /home/dwemer/audio.cpp/start-audiocpp-pockettts.sh /home/dwemer/audio.cpp/start.sh\n" +
@@ -340,6 +375,22 @@ public sealed partial class MainWindowViewModel
         {
             return null;
         }
+    }
+
+    private async Task SetComfyOptionsAsync(ComponentJobProgress progress, bool installed, bool configure)
+    {
+        var klein = new ComponentJobOption("klein", "FLUX.2 Klein 9B (FP8)",
+            "18.4 GB of models. Requires Hugging Face access and acceptance of the non-commercial license.", true);
+        var options = new List<ComponentJobOption> { klein };
+        if (!configure) options.Add(new("base", "ComfyUI only", "Skip model downloads.", false));
+        if (installed) options.Add(new("keep", "Keep current models", "Skip model downloads and preserve existing files.", false));
+        progress.SetOptions("Models", options, installed ? "keep" : "klein");
+        if (!await HasHuggingFaceTokenAsync()) progress.RequireTokenFor(klein);
+        progress.AddAction("Review model license", () =>
+        {
+            _processRunner.OpenExternalUrl("https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8");
+            return Task.CompletedTask;
+        });
     }
 
     private async Task RunHiggsServiceAsync(ComponentJobProgress progress, string verb, string done)

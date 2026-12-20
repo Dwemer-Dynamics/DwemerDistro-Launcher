@@ -35,6 +35,7 @@ public enum ComponentHealthCheck
     OmniVoiceHealth,
     /// <summary>Higgs's GET /v1/models lists higgs-v3 of family higgs_audio_tts (the voice engine's rule).</summary>
     HiggsModels,
+    ComfyUi,
     /// <summary>audio.cpp's health and model list identify the PocketTTS runtime, not model load state.</summary>
     AudioCppModels,
     /// <summary>LM Studio's own REST listing (GET /api/v0/models) answers. Model load state is never read from it.</summary>
@@ -84,6 +85,7 @@ public static class ComponentServiceStatus
         new("pipertts", "Piper-TTS", "component-piper.png", 5000, ComponentHealthCheck.PortOnly),
         new("parakeet", "Parakeet STT", "component-parakeet.png", 8022, ComponentHealthCheck.PortOnly),
         new("localwhisper", "LocalWhisper", "component-whisper.png", 9876, ComponentHealthCheck.PortOnly),
+        new("comfyui", "ComfyUI", "component-comfyui.png", 8188, ComponentHealthCheck.ComfyUi),
         new("acestep", "ACE-Step music", "component-acestep.png", 8026, ComponentHealthCheck.PortOnly),
         new("lmstudio", "LM Studio", "component-lmstudio.png", 1234, ComponentHealthCheck.LmStudioApi),
         new("minime", "Minime and TXT2VEC", "DwemerDistro.png", 8082, ComponentHealthCheck.PortOnly),
@@ -259,6 +261,8 @@ public static class ComponentServiceStatus
             try:
                 if check == 'OmniVoiceHealth':
                     return omnivoice_health(get_json(port, '/health'))
+                if check == 'ComfyUi':
+                    return bool(get_json(port, '/system_stats').get('system', {}).get('comfyui_version'))
                 if check == 'HiggsModels':
                     return any(m.get('id') == 'higgs-v3' and m.get('family') == 'higgs_audio_tts' for m in get_json(port, '/v1/models').get('data', []))
                 if check == 'AudioCppModels':
