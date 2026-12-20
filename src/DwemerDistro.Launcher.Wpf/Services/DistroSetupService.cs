@@ -189,6 +189,8 @@ ln -sf /home/dwemer/pocket-tts/start-cpu.sh /home/dwemer/pocket-tts/start.sh
 rm -f /home/dwemer/audio.cpp/start.sh
 echo "Pocket-TTS installed and enabled in CPU mode."
 """;
+    internal const string MiniMeV2RequiresCore = "Update DwemerDistro to a Core version that manages MiniMe v2.";
+
     private const string MinimeInstallCommand = """
 set -e
 export PIP_NO_INPUT=1
@@ -361,6 +363,12 @@ PY
             "Path('/home/dwemer/python-minime/bin/python').exists() and Path('/home/dwemer/minime-t5/start.sh').exists()",
             ["-d", LauncherConstants.DistroName, "-u", LauncherConstants.DistroUser, "--", "bash", "-lc", MinimeInstallCommand]),
         new(
+            "minimev2",
+            "MiniMe v2",
+            "CHIM 4 memory embeddings and recall detection",
+            "managed_ready('minimev2') and Path('/home/dwemer/python-minimev2/bin/python').exists()",
+            ["-d", LauncherConstants.DistroName, "--", "bash", "-lc", $"echo '{MiniMeV2RequiresCore}'; exit 25"]),
+        new(
             "parakeet",
             "Parakeet",
             "Local speech-to-text service",
@@ -387,8 +395,8 @@ PY
             "NVIDIA GPU",
             "pockettts",
             "Pocket-TTS",
-            "Installs CUDA-backed Pocket-TTS audio.cpp, Minime/TXT2VEC, and Parakeet.",
-            ["cuda", "audiocpp", "minime", "parakeet"]),
+            "Installs CUDA-backed Pocket-TTS audio.cpp, Minime/TXT2VEC, MiniMe v2, and Parakeet.",
+            ["cuda", "audiocpp", "minime", "parakeet", "minimev2"]),
         new(
             SetupPresetKey.AmdCpu,
             "AMD / CPU",
@@ -396,8 +404,8 @@ PY
             "AMD GPU or CPU",
             "pockettts",
             "Pocket-TTS",
-            "Installs Python Pocket-TTS, Minime/TXT2VEC, and Parakeet without CUDA.",
-            ["pockettts", "minime", "parakeet"])
+            "Installs Python Pocket-TTS, Minime/TXT2VEC, MiniMe v2, and Parakeet without CUDA.",
+            ["pockettts", "minime", "parakeet", "minimev2"])
     ];
 
     public SetupPreset GetPreset(SetupPresetKey key)
@@ -959,6 +967,13 @@ PY
             "from pathlib import Path",
             "import json",
             "import shutil",
+            // A stopped component may be complete. A venv alone can also be left by an interrupted install.
+            "def managed_ready(key):",
+            "    try:",
+            "        receipt = json.loads(Path(f'/var/lib/dwemerdistro/components/{key}.json').read_text())",
+            "        return isinstance(receipt, dict) and receipt.get('id') == key and receipt.get('state') == 'ready'",
+            "    except (OSError, ValueError):",
+            "        return False",
             "status = {"
         };
 

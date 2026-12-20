@@ -24,11 +24,18 @@ public partial class ComponentTestWindow : Window
         Heading.Text = title;
         Description.Text = ComponentQuickTestService.Description(id);
         var speechInput = ComponentQuickTestService.IsSpeechInput(id);
-        Sample.Content = speechInput ? "Transcribe recording" : id == "lmstudio" ? "Send test prompt" : id == "minime" ? "Classify text" : "Generate speech";
+        Sample.Content = id switch
+        {
+            "parakeet" or "localwhisper" => "Transcribe recording",
+            "lmstudio" => "Send test prompt",
+            "minime" => "Classify text",
+            "minimev2" => "Test embedding and recall",
+            _ => "Generate speech"
+        };
         ChooseFile.Visibility = FileLabel.Visibility = speechInput ? Visibility.Visible : Visibility.Collapsed;
         Input.Visibility = InputLabel.Visibility = !speechInput && ComponentQuickTestService.HasSample(id) ? Visibility.Visible : Visibility.Collapsed;
         Sample.IsEnabled = ComponentQuickTestService.HasSample(id);
-        Sample.ToolTip = Sample.IsEnabled ? "Runs one local sample request." : "Only service checks are supported for this component.";
+        Sample.ToolTip = Sample.IsEnabled ? "Runs a local sample test." : "Only service checks are supported for this component.";
         _player.MediaFailed += (_, _) => { if (!_closed) Result.Text = "Audio was generated but could not be played on this PC."; };
         Closed += (_, _) => { _closed = true; _test?.Cancel(); ClearSample(); };
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; CloseOrCancel(); } };
