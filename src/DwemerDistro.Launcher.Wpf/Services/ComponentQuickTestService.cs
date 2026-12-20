@@ -16,12 +16,13 @@ public static class ComponentQuickTestService
 
     public static bool IsSpeechInput(string id) => id is "parakeet" or "localwhisper";
     public static bool HasSample(string id) => id is "audiocpp" or "pockettts" or "higgs" or "chatterbox" or "xtts"
-        or "pipertts" or "parakeet" or "localwhisper" or "lmstudio" or "minime" or "omnivoice";
+        or "pipertts" or "parakeet" or "localwhisper" or "lmstudio" or "minime" or "minimev2" or "omnivoice";
 
     public static string Description(string id) => id switch
     {
         "parakeet" or "localwhisper" => "Choose a short WAV recording to transcribe. No microphone recording starts automatically.",
         "lmstudio" => "Send a short prompt to an already-loaded language model. No model will be downloaded or loaded by the launcher.",
+        "minimev2" => "Send a short text sample to check memory embeddings and recall detection.",
         "minime" => "Run a short text classification through Minime. This tests Minime, not the separate Text2Vec service.",
         _ => "Generate a short speech sample; it plays automatically when ready. The service uses its existing voice configuration."
     };
@@ -92,6 +93,26 @@ public static class ComponentQuickTestService
             if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("is_memory_recall", out _) || result.TryGetProperty("error", out _))
                 throw new InvalidOperationException("Minime did not return a classification result.");
             return new("Classification response received:\n\n" + Limit(result.ToString()));
+        }
+
+        if (id == "minimev2")
+        {
+            var embedding = Parse(await SendAsync(port, "/embed", Json(new { text }), token));
+            if (embedding.ValueKind != JsonValueKind.Object
+                || !embedding.TryGetProperty("dimensions", out var dimensions)
+                || dimensions.ValueKind != JsonValueKind.Number || !dimensions.TryGetInt32(out var count) || count != 384
+                || !embedding.TryGetProperty("embedding", out var vector) || vector.ValueKind != JsonValueKind.Array
+                || vector.GetArrayLength() != count
+                || vector.EnumerateArray().Any(value => value.ValueKind != JsonValueKind.Number
+                    || !value.TryGetDouble(out var number) || !double.IsFinite(number)))
+                throw new InvalidOperationException("MiniMe v2 did not return a valid 384-dimensional embedding.");
+
+            var recall = Parse(await SendAsync(port, "/memory-trigger", Json(new { text }), token));
+            if (recall.ValueKind != JsonValueKind.Object || !recall.TryGetProperty("label", out var label)
+                || label.ValueKind != JsonValueKind.String || label.GetString() is not ("TRIGGER" or "NO_TRIGGER"))
+                throw new InvalidOperationException("MiniMe v2 did not return a valid memory recall label.");
+
+            return new($"384-dimensional embedding received. Memory recall label: {label.GetString()}.");
         }
 
         byte[] audio;

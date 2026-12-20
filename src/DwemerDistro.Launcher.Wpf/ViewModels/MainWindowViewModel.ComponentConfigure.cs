@@ -52,6 +52,7 @@ public sealed partial class MainWindowViewModel
             modes = await ReadComponentModesAsync(componentKey).ConfigureAwait(true);
             if (modes is not { Installed: true })
             {
+                if (componentKey == "minimev2") return ComponentConfigureOutcome.NotSupported;
                 // A managed install whose modes could not be read (offline, older Core) needs Core to switch its
                 // environment, so it keeps the terminal menu rather than a bare relink.
                 if (modes is null && await IsManagedComponentAsync(componentKey).ConfigureAwait(true))
@@ -64,7 +65,7 @@ public sealed partial class MainWindowViewModel
 
         var progress = new ComponentJobProgress(title, $"Configure {title}",
             "Changes apply now. Turning startup off also stops it and frees its memory.", "Apply");
-        progress.OfferTerminal();
+        if (componentKey != "minimev2") progress.OfferTerminal();
         bool enabled;
         if (modes is not null)
         {

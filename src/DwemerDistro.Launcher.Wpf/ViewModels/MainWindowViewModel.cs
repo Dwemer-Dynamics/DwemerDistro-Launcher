@@ -6558,6 +6558,11 @@ fi
                 MessageBoxImage.Warning);
             return false;
         }
+        if (componentKey == "minimev2" && route == DistroSetupService.ComponentInstallRoute.Legacy)
+        {
+            MessageBox.Show(DistroSetupService.MiniMeV2RequiresCore, "Install Component", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
         if (route == DistroSetupService.ComponentInstallRoute.Managed)
         {
             definition = ManagedComponentInstallDefinition(componentKey, definition.DisplayName);
@@ -7202,6 +7207,7 @@ fi
                 "Minime and TXT2VEC",
                 "/home/dwemer/minime-t5/ddistro_install.sh",
                 "[ -x /home/dwemer/python-minime/bin/python ]"),
+            "minimev2" => ManagedComponentInstallDefinition("minimev2", "MiniMe v2"),
             "chimmcp" => new(
                 "chimmcp",
                 "CHIM-MCP",

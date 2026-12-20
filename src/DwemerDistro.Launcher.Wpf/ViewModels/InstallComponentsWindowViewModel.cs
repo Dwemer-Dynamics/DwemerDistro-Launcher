@@ -35,6 +35,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         new("xtts", "Dwemer Distro XTTS", "/home/dwemer/xtts-api-server", "/home/dwemer/xtts-api-server/conf.sh", "start"),
         new("llamacpp", "llama.cpp", "/home/dwemer/llama-cpp", "/home/dwemer/llama-cpp/conf.sh", "start", CardKey: "lmstudio"),
         new("minime", "Minime and TXT2VEC", "/home/dwemer/minime-t5", "/home/dwemer/minime-t5/conf.sh", "start"),
+        new("minimev2", "MiniMe v2", "/home/dwemer/minimev2", null, "start"),
         new("pipertts", "Piper-TTS", "/home/dwemer/piper", "/home/dwemer/piper/conf.sh", "start"),
         new("parakeet", "Parakeet STT", "/home/dwemer/parakeet-api-server", "/home/dwemer/parakeet-api-server/conf.sh", "start"),
         new("acestep", "ACE-Step music", "/home/dwemer/ace-step", "/home/dwemer/ace-step/conf.sh", "start"),
@@ -616,10 +617,6 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
             throw new InvalidOperationException("The selected component is not in the trusted configuration catalog.");
         }
 
-        // Higgs service controls require root; its model installer still runs as dwemer.
-        var configurationUser = definition.Key == "higgs" ? "root" : LauncherConstants.DistroUser;
-        var command =
-            $"wsl.exe -d {LauncherConstants.DistroName} -u {configurationUser} -- bash -lc \"{definition.ScriptPath}\"";
         await TrackOperationAsync(async () =>
         {
             // The configure window covers most components; the rest, and the Advanced link, keep the conf.sh menu.
@@ -636,6 +633,16 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 return;
             }
 
+            if (definition.ScriptPath is null)
+            {
+                _mainWindowViewModel.ReportComponentMessage("MiniMe v2 configuration requires the Core managed component controls.", isError: true);
+                return;
+            }
+
+            // Higgs service controls require root; its model installer still runs as dwemer.
+            var configurationUser = definition.Key == "higgs" ? "root" : LauncherConstants.DistroUser;
+            var command =
+                $"wsl.exe -d {LauncherConstants.DistroName} -u {configurationUser} -- bash -lc \"{definition.ScriptPath}\"";
             // A closed console or failed configuration exits non-zero; connectors stay as they were.
             var exitCode = -1;
             _mainWindowViewModel.ReportComponentMessage($"Configuring {definition.Title} in a separate console...");
@@ -1166,6 +1173,13 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 continue;
             }
 
+            if (definition.ScriptPath is null)
+            {
+                builder.AppendLine($"if CATALOG_STATE['{entry.Id}'][0] == 'present':");
+                builder.AppendLine($"    configurable.append({{'key': '{entry.Id}', 'available': True, 'configurationText': 'Enabled at startup' if startup_exists('{entry.Id}') else 'Disabled at startup'}})");
+                continue;
+            }
+
             builder.Append($"if CATALOG_STATE['{entry.Id}'][0] == 'present' and Path(");
             builder.Append(JsonSerializer.Serialize(definition.ScriptPath));
             builder.AppendLine(").is_file():");
@@ -1216,7 +1230,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
         string Key,
         string Title,
         string BasePath,
-        string ScriptPath,
+        string? ScriptPath,
         string ConfigurationKind,
         string? CardKey = null);
 
@@ -1442,7 +1456,18 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
                 tertiaryActionText: "Uninstall",
                 tertiaryActionCommand: CreateUninstallCommand("minime"),
                 artwork: "DwemerDistro.png",
-                port: 8082)));
+                port: 8082),
+            CreateItem(
+                key: "minimev2",
+                title: "MiniMe v2",
+                description: "CHIM 4 memory embeddings and recall detection.",
+                primaryCommand: CreateInstallCommand("minimev2"),
+                supportsNvidiaCuda: true,
+                supportsAmdCpu: true,
+                tertiaryActionText: "Uninstall",
+                tertiaryActionCommand: CreateUninstallCommand("minimev2"),
+                artwork: "DwemerDistro.png",
+                port: 8092)));
 
         return sections;
     }

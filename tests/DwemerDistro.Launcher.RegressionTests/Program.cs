@@ -608,8 +608,9 @@ finally
 
     var distroSetup = new DistroSetupService(new WslService(new ProcessRunner()));
     var nvidiaQuickstart = distroSetup.GetPreset(SetupPresetKey.NvidiaGpu);
-    Assert(nvidiaQuickstart.ComponentKeys.SequenceEqual(["cuda", "audiocpp", "minime", "parakeet"]),
-        "NVIDIA Quickstart must install automatic CUDA before every GPU-dependent component.");
+    Assert(nvidiaQuickstart.ComponentKeys.SequenceEqual(["cuda", "audiocpp", "minime", "parakeet", "minimev2"])
+           && distroSetup.GetPreset(SetupPresetKey.AmdCpu).ComponentKeys.SequenceEqual(["pockettts", "minime", "parakeet", "minimev2"]),
+        "Both Quickstart presets must include both MiniMe generations and NVIDIA must install CUDA first.");
     var quickstartCuda = distroSetup.GetComponent(nvidiaQuickstart.ComponentKeys[0]);
     Assert(quickstartCuda.InstallArguments.Contains(cudaInstallCommand),
         "The CUDA step used by NVIDIA Quickstart must execute the automatic GPU-selection command.");
@@ -619,10 +620,10 @@ finally
 
     // The shared component catalog: an embedded byte-identical copy of Core's file, validated with Core's grammar.
     var componentCatalog = ComponentCatalog.Embedded;
-    Assert(componentCatalog.Entries.Count == 20 && componentCatalog.CatalogVersion == "2026.12.16-1"
-           && componentCatalog.Sha256 == "7b51be32e01cfce3588cad5caaae418efc094626bd970ea173bab66add260d18"
+    Assert(componentCatalog.Entries.Count == 21 && componentCatalog.CatalogVersion == "2026.12.16-1"
+           && componentCatalog.Sha256 == "d6f9f36b1212b75bc03dd04d57d8399804e5d91d3c64727ec639ca5091ff7c7c"
            && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ComponentCatalog.ReadEmbeddedBytes())).ToLowerInvariant() == componentCatalog.Sha256,
-        "The embedded component catalog must be the 20-entry Core catalog, byte for byte.");
+        "The embedded component catalog must be the 21-entry Core catalog, byte for byte.");
     if (Environment.GetEnvironmentVariable("DWEMER_CORE_COMPONENT_CATALOG") is { Length: > 0 } coreCatalogPath)
     {
         Assert(File.ReadAllBytes(coreCatalogPath).AsSpan().SequenceEqual(ComponentCatalog.ReadEmbeddedBytes()),
@@ -636,9 +637,9 @@ finally
     var configurableKeys = ((System.Collections.IEnumerable)typeof(InstallComponentsWindowViewModel)
             .GetField("ConfigurableComponentDefinitions", privateStatic)!.GetValue(null)!)
         .Cast<object>().Select(definition => (string)definition.GetType().GetProperty("Key")!.GetValue(definition)!).ToArray();
-    Assert(catalogInstallKeys.SetEquals(["cuda", "dotnet", "lmstudio", "minime", "chimmcp", "audiocpp", "pockettts", "higgs", "chatterbox", "omnivoice",
+    Assert(catalogInstallKeys.SetEquals(["cuda", "dotnet", "lmstudio", "minime", "minimev2", "chimmcp", "audiocpp", "pockettts", "higgs", "chatterbox", "omnivoice",
                "xtts", "pipertts", "parakeet", "localwhisper", "acestep", "melotts", "mimic3"])
-           && configurableKeys.Length == 13 && configurableKeys.All(key => componentCatalog.Find(key)?.Id == key)
+           && configurableKeys.Length == 14 && configurableKeys.All(key => componentCatalog.Find(key)?.Id == key)
            && distroSetup.Presets.SelectMany(preset => preset.ComponentKeys).All(key => componentCatalog.Find(key)?.Id == key)
            && componentCatalog.Find("pocket_tts")?.Id == "pockettts" && componentCatalog.Find("pockettts_audiocpp")?.Id == "audiocpp"
            && componentCatalog.Find("minime_t5")?.Id == "minime" && componentCatalog.Find("chim_mcp")?.Id == "chimmcp" && componentCatalog.Find("piper")?.Id == "pipertts",
@@ -6406,7 +6407,7 @@ finally
         var currentCatalog = AssistantCliService.ProjectInventory(InventoryDocument(catalogInventory
             .Replace("{\"id\":\"chatterbox\",\"name\"", "{\"id\":\"pocket_tts\",\"name\"")), out _)!;
         var currentItems = currentCatalog["catalog"]!["items"]!.AsArray();
-        Assert(currentCatalog["complete"]!.GetValue<bool>() && currentItems.Count == 20
+        Assert(currentCatalog["complete"]!.GetValue<bool>() && currentItems.Count == embeddedItems.Count
                && currentItems[0]!.AsObject().Select(pair => pair.Key).SequenceEqual(["id", "aliases", "name", "role", "listed", "installed", "installed_reason", "startup", "startup_reason", "checks"])
                && currentItems.Single(item => (string)item!["id"]! == "xtts")!["installed"]!.GetValue<string>() == "absent"
                && currentItems.Single(item => (string)item!["id"]! == "xtts")!["startup"]!.GetValue<string>() == "present"
@@ -6418,13 +6419,13 @@ finally
         var newEntry = CatalogItem("newvoice", "unknown", reason: "unsafe", checks: "\"presence\",\"port\"", name: "New Voice (GPU / test)");
         var grown = AssistantCliService.ProjectInventory(InventoryDocument(WithCatalog(embeddedItems.Append(newEntry), sha: new string('a', 64), version: "2026.11.01-1")), out _)!;
         var grownContext = AssistantViewModel.BuildInventoryContext(InventoryDocument(WithCatalog(embeddedItems.Append(newEntry), sha: new string('a', 64))));
-        Assert(grown["catalog"]!["items"]!.AsArray().Count == 21 && !(bool)grown["catalog"]!["launcher_catalog"]!["same"]!
+        Assert(grown["catalog"]!["items"]!.AsArray().Count == embeddedItems.Count + 1 && !(bool)grown["catalog"]!["launcher_catalog"]!["same"]!
                && grown["catalog"]!["launcher_catalog"]!["new_ids"]!.AsArray().Single()!.GetValue<string>() == "newvoice"
                && (string)grown["catalog"]!["catalog_version"]! == "2026.11.01-1" && grown["complete"]!.GetValue<bool>() == false
                && grownContext.Contains("\"id\":\"newvoice\"") && grownContext.Contains("New Voice (GPU / test)") && grownContext.Contains("\"installed\":\"unknown\"")
                && grownContext.Contains("mention the drift") && grownContext.Contains("INCOMPLETE")
                && !AssistantViewModel.DeveloperInstructions.Contains("newvoice") && !AssistantViewModel.ToolDeveloperInstructions.Contains("newvoice"),
-            "A 21st runtime catalog entry must reach the context with drift noted and its unknown state, with no prompt or source change.");
+            "An additional runtime catalog entry must reach the context with drift noted and its unknown state, with no prompt or source change.");
         foreach (var (label, items, schema, expected) in new[]
                  {
                      ("duplicate id", embeddedItems.Append(CatalogItem("xtts", "present")), "1", "launcher_rejected"),

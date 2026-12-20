@@ -39,6 +39,8 @@ public enum ComponentHealthCheck
     AudioCppModels,
     /// <summary>LM Studio's own REST listing (GET /api/v0/models) answers. Model load state is never read from it.</summary>
     LmStudioApi,
+    /// <summary>MiniMe v2 identifies itself and both POST routes in its OpenAPI document.</summary>
+    MiniMeV2Api,
 }
 
 /// <summary>
@@ -85,6 +87,7 @@ public static class ComponentServiceStatus
         new("acestep", "ACE-Step music", "component-acestep.png", 8026, ComponentHealthCheck.PortOnly),
         new("lmstudio", "LM Studio", "component-lmstudio.png", 1234, ComponentHealthCheck.LmStudioApi),
         new("minime", "Minime and TXT2VEC", "DwemerDistro.png", 8082, ComponentHealthCheck.PortOnly),
+        new("minimev2", "MiniMe v2", "DwemerDistro.png", 8092, ComponentHealthCheck.MiniMeV2Api),
     ];
 
     private static readonly HashSet<string> InstalledWords = ["present", "absent", "unknown"];
@@ -262,6 +265,11 @@ public static class ComponentServiceStatus
                     return get_json(port, '/health').get('status') == 'ok' and any(m.get('family') == 'pocket_tts' and m.get('task') == 'tts' for m in get_json(port, '/v1/models').get('data', []))
                 if check == 'LmStudioApi':
                     return isinstance(get_json(port, '/api/v0/models').get('data'), list)
+                if check == 'MiniMeV2Api':
+                    document = get_json(port, '/openapi.json')
+                    paths = document.get('paths', {})
+                    return (document.get('info', {}).get('title') == 'MiniMe Memory Trigger and Embedding API'
+                            and all('post' in paths.get(path, {}) for path in ('/embed', '/memory-trigger')))
             except Exception:
                 pass
             return False
