@@ -1460,7 +1460,7 @@ public sealed class InstallComponentsWindowViewModel : ObservableObject
             CreateItem(
                 key: "minimev2",
                 title: "MiniMe v2",
-                description: "CHIM 4 memory embeddings and recall detection.",
+                description: "Small local model that helps recall details from past conversations.",
                 primaryCommand: CreateInstallCommand("minimev2"),
                 supportsNvidiaCuda: true,
                 supportsAmdCpu: true,
