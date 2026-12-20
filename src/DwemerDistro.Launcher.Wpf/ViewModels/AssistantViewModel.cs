@@ -3355,6 +3355,22 @@ public sealed partial class AssistantViewModel : ObservableObject
         var text = InputText.Trim();
         var attachments = Attachments.ToList();
         if (_client is null || _turns is null || _threadId is null || text.Length == 0 && attachments.Count == 0 || IsInputTooLong) return;
+        if (IsClaude && _claudeCode?.Version is { } version && SelectedModel is { } model)
+        {
+            var minimum = model.Id switch
+            {
+                "claude-fable-5-2" => new Version(2, 1, 321),
+                "claude-haiku-5-5" => new Version(2, 1, 293),
+                "claude-sonnet-5-5" => new Version(2, 1, 284),
+                "claude-opus-5-5" => new Version(2, 1, 280),
+                _ => ClaudeCodeLocator.MinimumVersion
+            };
+            if (version < minimum)
+            {
+                AddSystem($"{model.DisplayName} requires Claude Code {minimum} or newer. Run claude update and reconnect, or choose another model.");
+                return;
+            }
+        }
         // A message belongs below the newest ones, so an older window gives way to the latest view first.
         ShowLatest();
         InputText = string.Empty;

@@ -25,6 +25,9 @@ public sealed partial class AssistantViewModel
         new(AntigravityDefaultModel, "Antigravity default"),
         new("gemini-4-neon-xhigh", "Gemini 4 Neon"),
         new("gemini-4-carbon-high", "Gemini 4 Carbon"),
+        new("gemini-helium-xhigh", "Gemini Helium"),
+        new("gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen"),
+        new("gemini-4-argon-high", "Gemini 4 Argon"),
         new("gemini-3.8-flash-medium", "Gemini 3.8 Flash")
     ];
 

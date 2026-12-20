@@ -8579,8 +8579,8 @@ finally
             claudeVm.SelectedProvider = claudeVm.Providers[3];
             Assert(!claudeVm.IsClaude && claudeVm.SelectedProvider.Id == "chatgpt", "OpenRouter cannot be chosen until its backend exists.");
             claudeVm.SelectedProvider = claudeVm.Providers[0];
-            Assert(claudeVm.IsClaude && claudeVm.Models.Select(m => m.Id).SequenceEqual(new[] { "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5" })
-                && claudeVm.SelectedModel?.Id == "claude-sonnet-5-5", "Claude offers exactly the three model presets, Sonnet by default.");
+            Assert(claudeVm.IsClaude && claudeVm.Models.Select(m => m.Id).SequenceEqual(new[] { "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2" })
+                && claudeVm.SelectedModel?.Id == "claude-sonnet-5-5", "Claude offers four model presets, Sonnet by default.");
 
             await claudeVm.ConnectAsync();
             Assert(claudeVm.State == AssistantState.RuntimeAbsent && claudeVm.StatusDetail == AssistantViewModel.ClaudeCoreTooOldText && claudeCli.ServedTask is null,
