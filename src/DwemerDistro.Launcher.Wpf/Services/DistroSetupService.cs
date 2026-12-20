@@ -365,7 +365,7 @@ PY
         new(
             "minimev2",
             "MiniMe v2",
-            "CHIM 4 memory embeddings and recall detection",
+            "Helps recall details from past conversations",
             "managed_ready('minimev2') and Path('/home/dwemer/python-minimev2/bin/python').exists()",
             ["-d", LauncherConstants.DistroName, "--", "bash", "-lc", $"echo '{MiniMeV2RequiresCore}'; exit 25"]),
         new(
