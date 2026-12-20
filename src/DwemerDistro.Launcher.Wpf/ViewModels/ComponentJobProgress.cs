@@ -219,6 +219,17 @@ internal sealed class ComponentJobProgress : ObservableObject
         OnPropertyChanged(nameof(HasNotice));
     }
 
+    // The base application and existing models need no Hugging Face credentials.
+    internal void RequireTokenFor(ComponentJobOption model)
+    {
+        NeedsToken = model.IsSelected;
+        model.PropertyChanged += (_, _) =>
+        {
+            NeedsToken = model.IsSelected;
+            OnPropertyChanged(nameof(NeedsToken));
+        };
+    }
+
     internal void RequireToken()
     {
         NeedsToken = true;

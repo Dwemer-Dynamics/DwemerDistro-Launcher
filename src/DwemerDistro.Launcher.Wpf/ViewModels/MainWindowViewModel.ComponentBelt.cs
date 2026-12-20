@@ -42,6 +42,15 @@ public sealed partial class MainWindowViewModel
             if (probe is null) return new("Could not check the component. Check the distro connection and try again.");
             if (probe.Installed != "present") return new("The component is not installed or its installation could not be verified.");
             var (state, status) = ComponentServiceStatus.Describe(definition, probe, false);
+            if (id == "comfyui")
+            {
+                if (state == ComponentServiceState.Stopped) return new("Start ComfyUI from Configure, then try again.");
+                var check = await _wsl.RunDistroAsUserAsync(LauncherConstants.DistroUser,
+                    ["/usr/local/bin/ddistro_comfyui", "check"], cancellationToken: timeout.Token);
+                var message = check.Succeeded ? check.StandardOutput.Trim()
+                    : $"Check failed. {check.StandardError.Trim()}";
+                return new($"Port {probe.Port}\n{message}");
+            }
             // A stopped service gets the fix, not the no-inference note; nothing answered to infer with.
             if (state == ComponentServiceState.Stopped)
                 return new($"Port {probe.Port}\n" + (IsServerRunning

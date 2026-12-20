@@ -922,6 +922,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand ViewPiperLogsCommand { get; }
     public RelayCommand ViewLocalWhisperLogsCommand { get; }
     public RelayCommand ViewParakeetLogsCommand { get; }
+    internal void ViewComfyLogs() => OpenLogViewer("ComfyUI log", "/home/dwemer/ComfyUI/server.log");
+
     public RelayCommand ViewAceStepLogsCommand { get; }
     public RelayCommand ViewApacheLogsCommand { get; }
     public AsyncRelayCommand FixWslDnsCommand { get; }
@@ -7289,6 +7291,12 @@ fi
                 "LLM Studio",
                 "/usr/local/bin/install_lmstudio",
                 "[ -x /home/dwemer/.lmstudio/bin/lms ] && [ -f /etc/sudoers.d/dwemerdistro-lmstudio ]",
+                "root"),
+            "comfyui" => new(
+                "comfyui",
+                "ComfyUI",
+                "[ -x /usr/local/bin/ddistro_comfyui ] || { echo 'Update DwemerDistro to install ComfyUI.'; exit 1; }; runuser -u dwemer -- /usr/local/bin/ddistro_comfyui install base keep",
+                "[ -f /home/dwemer/ComfyUI/.installed ] && [ -x /home/dwemer/ComfyUI/venv/bin/python ]",
                 "root"),
             "higgs" => new(
                 "higgs",

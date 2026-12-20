@@ -620,10 +620,10 @@ finally
 
     // The shared component catalog: an embedded byte-identical copy of Core's file, validated with Core's grammar.
     var componentCatalog = ComponentCatalog.Embedded;
-    Assert(componentCatalog.Entries.Count == 21 && componentCatalog.CatalogVersion == "2026.12.16-1"
-           && componentCatalog.Sha256 == "d6f9f36b1212b75bc03dd04d57d8399804e5d91d3c64727ec639ca5091ff7c7c"
+    Assert(componentCatalog.Entries.Count == 22 && componentCatalog.CatalogVersion == "2026.12.16-1"
+           && componentCatalog.Sha256 == "4ba2086bb3521bcfe29414c72d451d515b919f910368b29b72adfe6e4598b572"
            && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ComponentCatalog.ReadEmbeddedBytes())).ToLowerInvariant() == componentCatalog.Sha256,
-        "The embedded component catalog must be the 21-entry Core catalog, byte for byte.");
+        "The embedded component catalog must be the 22-entry Core catalog, byte for byte.");
     if (Environment.GetEnvironmentVariable("DWEMER_CORE_COMPONENT_CATALOG") is { Length: > 0 } coreCatalogPath)
     {
         Assert(File.ReadAllBytes(coreCatalogPath).AsSpan().SequenceEqual(ComponentCatalog.ReadEmbeddedBytes()),
@@ -638,8 +638,8 @@ finally
             .GetField("ConfigurableComponentDefinitions", privateStatic)!.GetValue(null)!)
         .Cast<object>().Select(definition => (string)definition.GetType().GetProperty("Key")!.GetValue(definition)!).ToArray();
     Assert(catalogInstallKeys.SetEquals(["cuda", "dotnet", "lmstudio", "minime", "minimev2", "chimmcp", "audiocpp", "pockettts", "higgs", "chatterbox", "omnivoice",
-               "xtts", "pipertts", "parakeet", "localwhisper", "acestep", "melotts", "mimic3"])
-           && configurableKeys.Length == 14 && configurableKeys.All(key => componentCatalog.Find(key)?.Id == key)
+               "xtts", "pipertts", "parakeet", "localwhisper", "acestep", "comfyui", "melotts", "mimic3"])
+           && configurableKeys.Length == 15 && configurableKeys.All(key => componentCatalog.Find(key)?.Id == key)
            && distroSetup.Presets.SelectMany(preset => preset.ComponentKeys).All(key => componentCatalog.Find(key)?.Id == key)
            && componentCatalog.Find("pocket_tts")?.Id == "pockettts" && componentCatalog.Find("pockettts_audiocpp")?.Id == "audiocpp"
            && componentCatalog.Find("minime_t5")?.Id == "minime" && componentCatalog.Find("chim_mcp")?.Id == "chimmcp" && componentCatalog.Find("piper")?.Id == "pipertts",

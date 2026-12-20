@@ -14,7 +14,7 @@ namespace DwemerDistro.Launcher.Wpf.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     // Core's own installers: they take their choices as arguments and never prompt.
-    private static readonly HashSet<string> CoreInstallerComponents = ["cuda", "dotnet", "audiocpp", "higgs", "lmstudio"];
+    private static readonly HashSet<string> CoreInstallerComponents = ["cuda", "dotnet", "audiocpp", "higgs", "comfyui", "lmstudio"];
     // Gated Hugging Face models these components download.
     private static readonly HashSet<string> TokenComponents = ["chatterbox", "pockettts", "audiocpp"];
     private const string VerifyMarker = "=====MARKER:STAGE:verify=====";
@@ -108,7 +108,7 @@ public sealed partial class MainWindowViewModel
                 ? "Installs a tested, pinned version. Your voices, models and settings are kept."
                 : "Runs DwemerDistro's installer for this component.",
             installed ? "Reinstall" : "Install");
-        progress.OfferTerminal();
+        if (componentKey != "comfyui") progress.OfferTerminal();
         if (modes is not null)
         {
             var label = componentKey == "localwhisper" ? "Model and language" : "Run on";
@@ -117,6 +117,12 @@ public sealed partial class MainWindowViewModel
                 new ComponentJobOption(mode.Id, DescribeComponentMode(mode.Id),
                     mode.Gpu ? "Uses your NVIDIA GPU." : "No GPU needed.", mode.Id == modes.Recommended)), selected);
             progress.OfferStartOption(!modes.Installed || modes.Enabled);
+        }
+        else if (componentKey == "comfyui")
+        {
+            await SetComfyOptionsAsync(progress, installed, configure: false);
+            progress.OfferStartOption(installed && (await _wsl.RunDistroAsUserAsync(LauncherConstants.DistroUser,
+                ["test", "-f", "/home/dwemer/ComfyUI/.enabled"])).Succeeded);
         }
         else if (componentKey == "higgs")
         {
@@ -168,7 +174,7 @@ public sealed partial class MainWindowViewModel
                 ? ManagedWindowDefinition(componentKey, definition.DisplayName, progress.SelectedOptionId!, progress.StartWithDistro,
                     modes!.Root, wasOff: modes.Installed && !modes.Enabled)
                 : CoreInstallerWindowDefinition(definition, progress.SelectedOptionId, progress.StartWithDistro);
-            AddInstallSteps(progress, managed);
+            AddInstallSteps(progress, managed, componentKey);
             // The steps exist only once the setup is confirmed, so the first one starts here, not in Confirm.
             progress.Begin(progress.Steps[0]);
             LauncherLogService.Operation($"START component installer (window): {definition.DisplayName}; log {definition.LogPath}");
@@ -220,6 +226,7 @@ public sealed partial class MainWindowViewModel
             "cuda" => "Removes the CUDA toolkit. Uninstall Pocket-TTS (GPU / audio.cpp), Higgs TTS 3 and llama.cpp first; " +
                       "the other components bring their own CUDA libraries.",
             "dotnet" => ".NET mod servers such as Mirthwood: Echoes stop working until it is installed again.",
+            "comfyui" => "Stops ComfyUI and removes its application and Python environment.",
             _ when managed => "Removes its Python environment, downloaded models and service files.",
             _ => "Removes its program files and downloaded models."
         };
@@ -337,9 +344,17 @@ public sealed partial class MainWindowViewModel
         return $"It stopped with exit code {result.ExitCode}; see Show details. ";
     }
 
-    private static void AddInstallSteps(ComponentJobProgress progress, bool managed)
+    private static void AddInstallSteps(ComponentJobProgress progress, bool managed, string componentKey)
     {
-        if (managed)
+        if (componentKey == "comfyui")
+        {
+            progress.AddStep("Get the pinned ComfyUI version", "Preparing ComfyUI");
+            progress.AddStep("Install Python dependencies", "Installing Python dependencies");
+            progress.AddStep("Check NVIDIA GPU", "Checking NVIDIA GPU");
+            if (progress.SelectedOptionId == "klein")
+                progress.AddStep("Download and verify models", "Downloading diffusion_models/", "Downloading text_encoders/", "Downloading vae/", "Verifying ");
+        }
+        else if (managed)
         {
             progress.AddStep("Get the pinned version", "Fetching", "Cloning", "Reusing the data");
             progress.AddStep("Install system packages", "Installing system packages");
@@ -388,6 +403,11 @@ public sealed partial class MainWindowViewModel
     {
         return definition.Key switch
         {
+            "comfyui" => definition with
+            {
+                InstallScript = definition.InstallScript.Replace("install base keep",
+                    $"install {option ?? "keep"} {(startWithDistro ? "enable" : "disable")}", StringComparison.Ordinal)
+            },
             "higgs" => definition with
             {
                 InstallScript = NormalizeNewlines(definition.InstallScript).Replace("install_higgs_tts auto ask",

@@ -20,6 +20,7 @@ public static class ComponentQuickTestService
 
     public static string Description(string id) => id switch
     {
+        "comfyui" => "Check the local service, NVIDIA GPU and installed model pack without generating an image.",
         "parakeet" or "localwhisper" => "Choose a short WAV recording to transcribe. No microphone recording starts automatically.",
         "lmstudio" => "Send a short prompt to an already-loaded language model. No model will be downloaded or loaded by the launcher.",
         "minimev2" => "Send a short text sample to check memory embeddings and recall detection.",

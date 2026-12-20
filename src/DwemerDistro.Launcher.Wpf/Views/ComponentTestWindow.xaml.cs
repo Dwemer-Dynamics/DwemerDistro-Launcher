@@ -34,6 +34,7 @@ public partial class ComponentTestWindow : Window
         };
         ChooseFile.Visibility = FileLabel.Visibility = speechInput ? Visibility.Visible : Visibility.Collapsed;
         Input.Visibility = InputLabel.Visibility = !speechInput && ComponentQuickTestService.HasSample(id) ? Visibility.Visible : Visibility.Collapsed;
+        if (id == "comfyui") Sample.Visibility = Visibility.Collapsed;
         Sample.IsEnabled = ComponentQuickTestService.HasSample(id);
         Sample.ToolTip = Sample.IsEnabled ? "Runs a local sample test." : "Only service checks are supported for this component.";
         _player.MediaFailed += (_, _) => { if (!_closed) Result.Text = "Audio was generated but could not be played on this PC."; };
