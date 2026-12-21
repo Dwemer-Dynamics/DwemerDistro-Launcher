@@ -1664,7 +1664,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     {
         return gameKey switch
         {
-            "CHIM" => LauncherConstants.ChimServerUiUrl,
+            "CHIM" => LauncherConstants.HerikaServerUiUrl,
+            "CHIM4" => $"http://127.0.0.1:{LauncherConstants.ChimServerPort}/chim/ui/",
             "STOBE" => LauncherConstants.StobeServerUiUrl,
             "DIALECTIC" => LauncherConstants.DialecticServerUiUrl,
             "REIGN" => "http://127.0.0.1:8089/",
