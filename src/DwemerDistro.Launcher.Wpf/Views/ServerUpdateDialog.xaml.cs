@@ -1,3 +1,5 @@
+using System.Net;
+using DwemerDistro.Launcher.Wpf.Services;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -61,12 +63,33 @@ internal sealed record ServerUpdateDialogContent(
 
 /// <summary>
 /// Launcher-themed replacement for the native message boxes of a blocked or failed mod update.
-/// Only the Yes button returns true; No, OK, Escape, the title bar close button and Alt+F4 all
+/// Only an explicit action returns true; No, OK, Escape, the title bar close button and Alt+F4 all
 /// return false, so consent is never assumed.
 /// </summary>
 public partial class ServerUpdateDialog : Window
 {
     private const double WorkAreaMargin = 12;
+
+    internal GitDnsChoice? DnsChoice { get; private set; }
+
+    internal ServerUpdateDialog() : this(new ServerUpdateDialogContent(
+        Title: "Git Update DNS",
+        Heading: "Can't reach GitHub",
+        Intro: "Try another DNS server. If the update works, we'll save it under Git Update DNS in Settings.",
+        DetailsLabel: "", Details: "", YesChoice: null, NoChoice: null,
+        Footnote: "", IsWarning: true))
+    {
+        DnsChoices.Visibility = Visibility.Visible;
+        DismissButton.Content = "Cancel";
+        DismissButton.SetResourceReference(StyleProperty, "GameCenter.Button");
+    }
+
+    private void RetryDns_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: string server } || server is not ("1.1.1.1" or "8.8.8.8")) return;
+        DnsChoice = new GitDnsChoice(IPAddress.Parse(server), ApplyDnsToDistro.IsChecked == true);
+        DialogResult = true;
+    }
 
     internal ServerUpdateDialog(ServerUpdateDialogContent content)
     {

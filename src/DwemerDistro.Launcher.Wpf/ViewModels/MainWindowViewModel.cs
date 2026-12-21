@@ -261,6 +261,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         _launcherUpdateService = new LauncherUpdateService(_httpClient, _processRunner);
         _launcherReleaseNoticeService = new LauncherReleaseNoticeService();
         _updatePreferences = new UpdatePreferencesService();
+        GitDns = new GitUpdateDnsViewModel(_updatePreferences);
         LoadForceGitUpdates();
         // Read before any command exists, so no writer is ever offered over an unfinished system upgrade.
         _systemUpgradeBlocksWrites = TrixieJournalStore.BlocksWrites(_systemUpgradeJournal.Read(), _wsl.GetDistroRegistrationId());
@@ -882,6 +883,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand OpenServerFolderCommand { get; }
     public RelayCommand OpenFirstRunSetupCommand { get; }
     public AsyncRelayCommand SaveDashboardAutoOpenCommand { get; }
+    public GitUpdateDnsViewModel GitDns { get; }
     public RelayCommand ConfirmForceGitUpdatesCommand { get; }
     public AsyncRelayCommand OpenChimCommand { get; }
     public AsyncRelayCommand OpenStobeCommand { get; }
@@ -2230,6 +2232,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         var modsAttempted = false;
         var skippedMods = new List<string>();
         var modsFailed = false;
+        var dnsRetry = CreateGitDnsRetry();
 
         try
         {
@@ -2245,7 +2248,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 async () =>
                 {
                     await FlushUpdateUiAsync().ConfigureAwait(true);
-                    systemSucceeded = await RunSharedDistroUpdateAsync().ConfigureAwait(true);
+                    systemSucceeded = await RunSharedDistroUpdateAsync(dnsRetry).ConfigureAwait(true);
                     return systemSucceeded;
                 },
                 async (product, branch) =>
@@ -2254,7 +2257,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                     SetSystemUpdateRunningButtonText(null);
                     var versionBefore = product.InstalledVersion;
                     var channelBefore = product.UpdateTargetChannel;
-                    var outcome = await RunServerOperationAsync(product, ServerOperation.Update, branch, forceGitUpdates)
+                    var outcome = await RunServerOperationAsync(product, ServerOperation.Update, branch, forceGitUpdates, _shutdownCts.Token, dnsRetry)
                         .ConfigureAwait(true);
                     // The operation re-reads status, so a new version or release here is what is now installed.
                     var versionAfter = product.InstalledVersion;
@@ -2280,6 +2283,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
                     return outcome == ServerOperationOutcome.Succeeded;
                 }).ConfigureAwait(true);
+            if (succeeded) await RememberGitDnsAsync(dnsRetry.Choice).ConfigureAwait(true);
             var completionMessage = "System and mod updates completed successfully.";
             var skippedNote = skippedMods.Count > 0
                 ? $" Skipped to keep local edits: {string.Join(", ", skippedMods)}."
@@ -2583,7 +2587,10 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             AppendLog("Updating DwemerDistro core and shared components..." + Environment.NewLine);
             await FlushUpdateUiAsync().ConfigureAwait(true);
 
-            succeeded = await RunSharedDistroUpdateAsync(cancellationToken, deadline, migrationEntry, startSystemUpgrade).ConfigureAwait(true);
+            var dnsRetry = CreateGitDnsRetry();
+            succeeded = await RunSharedDistroUpdateAsync(dnsRetry, cancellationToken, deadline, migrationEntry, startSystemUpgrade).ConfigureAwait(true);
+            if (succeeded && !cancellationToken.IsCancellationRequested)
+                await RememberGitDnsAsync(dnsRetry.Choice).ConfigureAwait(true);
             AppendLog(
                 succeeded
                     ? "System update complete." + Environment.NewLine
@@ -3142,6 +3149,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     }
 
     private async Task<bool> RunSharedDistroUpdateAsync(
+        GitDnsRetry dnsRetry,
         CancellationToken cancellationToken = default, PausableDeadline? deadline = null, bool migrationEntry = false,
         bool startSystemUpgrade = false)
     {
@@ -3202,7 +3210,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 databaseResult = database;
                 _ = _dispatcher.BeginInvoke(EndDatabaseUpdateProgress);
             },
-                systemUpgrade, system => systemResult = system, migrationEntry, startSystemUpgrade);
+                systemUpgrade, system => systemResult = system, migrationEntry, startSystemUpgrade, dnsRetry);
             _distroUpdateTask = updateTask;
             var outcome = await updateTask.ConfigureAwait(false);
             var result = outcome.Command;
@@ -3264,15 +3272,21 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     /// <paramref name="passPreserveFlag"/> passes Core's <see cref="CorePreserveLocalChanges"/> to update.sh, through sudo
     /// with <c>env</c> because sudo resets the environment, and to update_gws; see <see cref="BuildSharedComponentsUpdateCommand"/>.
     /// </summary>
-    internal static string BuildSystemUpdateCommand(bool preserveLocalChanges = false, bool passPreserveFlag = false)
+    internal static string BuildSystemUpdateCommand(bool preserveLocalChanges = false, bool passPreserveFlag = false,
+        IPAddress? gitHost = null, bool sharedOnly = false)
     {
-        return
+        var environment =
             "export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null " +
-            "GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= " +
+            $"GIT_CONFIG_COUNT={(gitHost is null ? 3 : 4)} GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= " +
             "GIT_CONFIG_KEY_1=http.extraHeader GIT_CONFIG_VALUE_1= " +
-            "GIT_CONFIG_KEY_2=http.https://github.com/.extraheader GIT_CONFIG_VALUE_2= && " +
-            "cd /home/dwemer/dwemerdistro && " +
-            BuildUpdateStageMarker(UpdateStageDownload) +
+            "GIT_CONFIG_KEY_2=http.https://github.com/.extraheader GIT_CONFIG_VALUE_2= " +
+            (gitHost is null ? "" : $"GIT_CONFIG_KEY_3=http.curloptResolve GIT_CONFIG_VALUE_3=github.com:443:{gitHost} ") +
+            "&& " +
+            "cd /home/dwemer/dwemerdistro && ";
+        var shared = $"echo '{SharedComponentsMarker}' && " + BuildSharedComponentsUpdateCommand(passPreserveFlag);
+        if (sharedOnly) return environment + shared;
+
+        return environment + BuildUpdateStageMarker(UpdateStageDownload) +
             "if [ ! -d .git ]; then git init; fi && " +
             "if [ -f /home/dwemer/.gitconfig ] && ! command -v git-credential-manager >/dev/null 2>&1 && " +
             "git config --file /home/dwemer/.gitconfig --get-all credential.helper 2>/dev/null | grep -Fxq manager; then " +
@@ -3285,7 +3299,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             BuildUpdateStageMarker(UpdateStageCore) +
             "chmod +x update.sh && echo 'dwemer' | sudo -S -p '' " +
             (passPreserveFlag ? $"env {CorePreserveLocalChanges} " : string.Empty) + "./update.sh && " +
-            $"echo '{SharedComponentsMarker}' && " + BuildSharedComponentsUpdateCommand(passPreserveFlag);
+            shared;
     }
 
     /// <summary>

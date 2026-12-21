@@ -49,6 +49,11 @@ public sealed class UpdatePreferencesService
         return Read().Pg15DeletedRegistrationId;
     }
 
+    internal string? GetGitUpdateDns() => Read().GitUpdateDns;
+
+    internal bool TrySetGitUpdateDns(string? server, out string? error) =>
+        TryUpdate(preferences => preferences.GitUpdateDns = server, out error);
+
     public bool TrySetForceGitUpdates(bool enabled, out string? error) =>
         TryUpdate(preferences => preferences.ForceGitUpdates = enabled, out error);
 
@@ -119,6 +124,9 @@ public sealed class UpdatePreferences
     /// unless the file says otherwise.
     /// </summary>
     public bool ForceGitUpdates { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GitUpdateDns { get; set; }
 
     /// <summary>Keeps Roll back off across restarts for the registration whose PostgreSQL 15 data was deleted.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -542,7 +542,8 @@ public sealed partial class MainWindowViewModel
         ServerOperation operation,
         ServerBranchChannel branch,
         bool forceGitUpdates = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        GitDnsRetry? dnsRetry = null)
     {
         var service = _serverManagement;
         if (service is null)
@@ -569,6 +570,7 @@ public sealed partial class MainWindowViewModel
             {
                 // Only update can force: the setting exists so a dirty worktree stops blocking an
                 // update, and install and repair have no confirmed edits to discard.
+                dnsRetry ??= CreateGitDnsRetry();
                 outcome = await UpdateWithOneTimeConsentAsync(
                         forceGitUpdates,
                         force =>
@@ -578,7 +580,8 @@ public sealed partial class MainWindowViewModel
                                 AppendLog($"Discarding local edits and retrying the {item.DisplayName} update once...{Environment.NewLine}");
                             }
 
-                            return service.UpdateAsync(item.Product, branch, force, AppendOperationOutput, cancellationToken);
+                            return dnsRetry.RunAsync(host => service.UpdateAsync(item.Product, branch, force,
+                                AppendOperationOutput, cancellationToken, host), cancellationToken);
                         },
                         blocker => ConfirmDiscardTrackedEdits(item.DisplayName, blocker),
                         blocker =>
@@ -590,7 +593,8 @@ public sealed partial class MainWindowViewModel
                         {
                             var error = GetCommandError(failed);
                             AppendLog($"{item.DisplayName} update failed: {error}{Environment.NewLine}", "red");
-                            ShowServerUpdateFailure(item.DisplayName, error);
+                            if (!ReferenceEquals(failed, dnsRetry.DeclinedFailure))
+                                ShowServerUpdateFailure(item.DisplayName, error);
                         })
                     .ConfigureAwait(false);
                 if (outcome == ServerOperationOutcome.Succeeded)
@@ -903,22 +907,64 @@ public sealed partial class MainWindowViewModel
             return false;
         }
 
-        return dispatcher.Invoke(() =>
-        {
-            var dialog = new ServerUpdateDialog(content);
-            var owner = Application.Current?.MainWindow;
-            if (owner is { IsVisible: true })
-            {
-                dialog.Owner = owner;
-            }
-            else
-            {
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dialog.ShowInTaskbar = true;
-            }
+        return dispatcher.Invoke(() => ShowOwnedDialog(new ServerUpdateDialog(content)));
+    }
 
-            return dialog.ShowDialog() == true;
-        });
+    private GitDnsRetry CreateGitDnsRetry() => new(GitDns.SavedServer,
+        (server, token) => GitUpdateDns.ResolveAsync(_wsl, server, token),
+        token => _dispatcher.Invoke(() =>
+        {
+            if (token.IsCancellationRequested || _shutdownCts.IsCancellationRequested) return null;
+            var dialog = new ServerUpdateDialog();
+            using var registration = token.Register(() => _dispatcher.BeginInvoke(() =>
+            {
+                if (dialog.IsVisible) dialog.Close();
+            }));
+            if (!ShowOwnedDialog(dialog)) return null;
+            AppendLog("Retrying the update with the selected DNS server..." + Environment.NewLine);
+            return dialog.DnsChoice;
+        }));
+
+    // Only the completed batch can commit a trial resolver. A settings error must not replay an update.
+    private async Task RememberGitDnsAsync(GitDnsChoice? choice)
+    {
+        if (choice is null || _shutdownCts.IsCancellationRequested) return;
+        if (!_dispatcher.Invoke(() => GitDns.TrySave(choice.Server)))
+            AppendLog("Update succeeded, but Git Update DNS could not be saved." + Environment.NewLine, "yellow");
+        else
+            AppendLog("Saved Git Update DNS for future updates." + Environment.NewLine, "green");
+
+        if (!choice.ApplyToDistro) return;
+        try
+        {
+            if (await GitUpdateDns.ApplyToDistroAsync(_wsl, choice.Server).ConfigureAwait(false))
+            {
+                AppendLog("DwemerDistro now uses the selected DNS server." + Environment.NewLine, "green");
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            LauncherLogService.Operation($"Distro DNS change failed: {ex.GetType().Name}");
+        }
+        AppendLog("Update succeeded, but the distro DNS change could not be verified. Check DNS in DwemerDistro." +
+                  Environment.NewLine, "yellow");
+    }
+
+    private static bool ShowOwnedDialog(ServerUpdateDialog dialog)
+    {
+        var owner = Application.Current?.MainWindow;
+        if (owner is { IsVisible: true })
+        {
+            dialog.Owner = owner;
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dialog.ShowInTaskbar = true;
+        }
+
+        return dialog.ShowDialog() == true;
     }
 
     /// <summary>
