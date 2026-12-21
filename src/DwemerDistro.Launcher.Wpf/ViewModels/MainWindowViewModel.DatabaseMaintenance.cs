@@ -449,11 +449,10 @@ public sealed partial class MainWindowViewModel
         Action<TrixieMaintenanceResult>? systemUpgradeFinished = null,
         bool migrationEntry = false,
         bool startSystemUpgrade = false,
-        IPAddress? dnsServer = null) =>
+        GitDnsRetry? dnsRetry = null) =>
         RunSharedDistroUpdatePipelineAsync((command, lines, token) => DistroUpdateRunner.RunAsync(wsl, command, lines, token),
             migration, output, migrationLog, phaseTimeout, cancellationToken, waitToken, databaseFinished, systemUpgrade,
-            systemUpgradeFinished, migrationEntry, startSystemUpgrade,
-            token => GitUpdateDns.ResolveAsync(wsl, dnsServer, token));
+            systemUpgradeFinished, migrationEntry, startSystemUpgrade, dnsRetry);
 
     /// <summary>The same pipeline with the scripted phases run by <paramref name="runUpdate"/>, so a test sees each command.</summary>
     internal static async Task<SharedDistroUpdateResult> RunSharedDistroUpdatePipelineAsync(
@@ -469,7 +468,7 @@ public sealed partial class MainWindowViewModel
         Action<TrixieMaintenanceResult>? systemUpgradeFinished = null,
         bool migrationEntry = false,
         bool startSystemUpgrade = false,
-        Func<CancellationToken, Task<IPAddress?>>? resolveGitHost = null)
+        GitDnsRetry? dnsRetry = null)
     {
         // The user's Start applies to the moment they confirmed with no game open; a game seen since voids it.
         var gameSeen = false;
@@ -479,7 +478,7 @@ public sealed partial class MainWindowViewModel
         {
             return await RunSharedDistroUpdatePipelineCoreAsync(runUpdate, migration, output, migrationLog, phaseTimeout,
                 cancellationToken, waitToken, databaseFinished, systemUpgrade, systemUpgradeFinished, migrationEntry,
-                startSystemUpgrade, () => gameSeen, resolveGitHost).ConfigureAwait(false);
+                startSystemUpgrade, () => gameSeen, dnsRetry).ConfigureAwait(false);
         }
         finally
         {
@@ -501,7 +500,7 @@ public sealed partial class MainWindowViewModel
         bool migrationEntry,
         bool startSystemUpgrade,
         Func<bool> gameSeen,
-        Func<CancellationToken, Task<IPAddress?>>? resolveGitHost)
+        GitDnsRetry? dnsRetry)
     {
         try
         {
@@ -527,8 +526,22 @@ public sealed partial class MainWindowViewModel
         {
             phase.CancelAfter(phaseTimeout);
             keepLocal = systemUpgrade is not null && await systemUpgrade.KeepsLocalChangesAsync(phase.Token).ConfigureAwait(false);
-            var gitHost = resolveGitHost is null ? null : await resolveGitHost(phase.Token).ConfigureAwait(false);
-            core = await runUpdate(BuildSystemUpdateCommand(keepLocal, keepLocal && migrationEntry, gitHost), output, phase.Token).ConfigureAwait(false);
+            // A shared component failure must not replay the completed Core checkout and provisioning.
+            var stage = UpdateStagePreparing;
+            Task<CommandResult> RunStage(IPAddress? host)
+            {
+                var command = BuildSystemUpdateCommand(keepLocal, keepLocal && migrationEntry, host, stage == UpdateStageShared);
+                return runUpdate(command, line =>
+                {
+                    stage = ParseUpdateStageMarker(line) ?? stage;
+                    output(line);
+                }, phase.Token);
+            }
+
+            core = dnsRetry is null
+                ? await RunStage(null).ConfigureAwait(false)
+                : await dnsRetry.RunAsync(RunStage, phase.Token, () => stage is UpdateStageDownload or UpdateStageShared)
+                    .ConfigureAwait(false);
         }
 
         if (!core.Succeeded)

@@ -14,13 +14,7 @@ public sealed class GitUpdateDnsViewModel : ObservableObject
     {
         _preferences = preferences;
         SavedServer = GitUpdateDns.ParseServer(preferences.GetGitUpdateDns());
-        _selectedIndex = SavedServer?.ToString() switch
-        {
-            null => 0,
-            "1.1.1.1" => 1,
-            "8.8.8.8" => 2,
-            _ => 3
-        };
+        _selectedIndex = ProviderIndex(SavedServer);
         if (IsCustom) _customServer = SavedServer!.ToString();
         SaveCommand = new RelayCommand(Save);
     }
@@ -55,6 +49,23 @@ public sealed class GitUpdateDnsViewModel : ObservableObject
         private set => SetProperty(ref _status, value);
     }
 
+    private static int ProviderIndex(IPAddress? server) => server?.ToString() switch
+    {
+        null => 0,
+        "1.1.1.1" => 1,
+        "8.8.8.8" => 2,
+        _ => 3
+    };
+
+    internal bool TrySave(IPAddress? server)
+    {
+        if (!_preferences.TrySetGitUpdateDns(server?.ToString(), out _)) return false;
+        SavedServer = server;
+        SelectedIndex = ProviderIndex(server);
+        Status = "Saved for future updates.";
+        return true;
+    }
+
     private void Save()
     {
         var server = SelectedIndex switch
@@ -70,13 +81,6 @@ public sealed class GitUpdateDnsViewModel : ObservableObject
             return;
         }
 
-        if (!_preferences.TrySetGitUpdateDns(server?.ToString(), out _))
-        {
-            Status = "Could not save. Your previous setting is still active.";
-            return;
-        }
-
-        SavedServer = server;
-        Status = "Saved for future updates.";
+        if (!TrySave(server)) Status = "Could not save. Your previous setting is still active.";
     }
 }

@@ -140,6 +140,24 @@
                     </Border>
                 </StackPanel>
 
+                <StackPanel x:Name="DnsChoices" Visibility="Collapsed" Margin="0,14,0,0">
+                    <CheckBox x:Name="ApplyDnsToDistro" Style="{StaticResource GameCenter.CheckBox}"
+                              AutomationProperties.LabeledBy="{Binding ElementName=DnsScopeLabel}"
+                              AutomationProperties.HelpText="{Binding Text, ElementName=DnsScopeWarning}">
+                        <TextBlock x:Name="DnsScopeLabel" Text="If it works, also use this DNS for all of DwemerDistro" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <TextBlock x:Name="DnsScopeWarning" Style="{StaticResource DialogCaptionText}" Margin="22,3,0,4"
+                               Text="This may affect VPNs and private networks." />
+                    <WrapPanel>
+                        <Button Content="Try Cloudflare" Tag="1.1.1.1" Click="RetryDns_Click"
+                                Style="{StaticResource GameCenter.Button}" Margin="0,8,8,0"
+                                AutomationProperties.HelpText="Retry this update using 1.1.1.1" />
+                        <Button Content="Try Google" Tag="8.8.8.8" Click="RetryDns_Click"
+                                Style="{StaticResource GameCenter.Button}" Margin="0,8,0,0"
+                                AutomationProperties.HelpText="Retry this update using 8.8.8.8" />
+                    </WrapPanel>
+                </StackPanel>
+
                 <TextBlock x:Name="FootnoteTextBlock"
                            Style="{StaticResource DialogCaptionText}"
                            Margin="0,12,0,0" />
