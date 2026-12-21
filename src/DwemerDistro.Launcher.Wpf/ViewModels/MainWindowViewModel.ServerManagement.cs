@@ -569,6 +569,7 @@ public sealed partial class MainWindowViewModel
             {
                 // Only update can force: the setting exists so a dirty worktree stops blocking an
                 // update, and install and repair have no confirmed edits to discard.
+                var gitHost = await GitUpdateDns.ResolveAsync(_wsl, GitDns.SavedServer, cancellationToken).ConfigureAwait(false);
                 outcome = await UpdateWithOneTimeConsentAsync(
                         forceGitUpdates,
                         force =>
@@ -578,7 +579,7 @@ public sealed partial class MainWindowViewModel
                                 AppendLog($"Discarding local edits and retrying the {item.DisplayName} update once...{Environment.NewLine}");
                             }
 
-                            return service.UpdateAsync(item.Product, branch, force, AppendOperationOutput, cancellationToken);
+                            return service.UpdateAsync(item.Product, branch, force, AppendOperationOutput, cancellationToken, gitHost);
                         },
                         blocker => ConfirmDiscardTrackedEdits(item.DisplayName, blocker),
                         blocker =>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using DwemerDistro.Launcher.Wpf.Models;
 
@@ -88,9 +89,10 @@ public sealed class ServerManagementService(WslService wsl)
         ServerBranchChannel branch,
         bool forceGitUpdates = false,
         Action<string>? output = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IPAddress? gitHost = null)
     {
-        return RunManagerAsync(BuildUpdateArguments(product, branch, forceGitUpdates), output, cancellationToken);
+        return RunManagerAsync(BuildUpdateArguments(product, branch, forceGitUpdates, gitHost), output, cancellationToken);
     }
 
     public Task<Models.CommandResult> RepairAsync(
@@ -162,9 +164,15 @@ public sealed class ServerManagementService(WslService wsl)
     internal static string[] BuildUpdateArguments(
         ServerProduct product,
         ServerBranchChannel branch,
-        bool forceGitUpdates = false)
+        bool forceGitUpdates = false,
+        IPAddress? gitHost = null)
     {
         var arguments = BuildBranchOperationArguments("update", product, branch);
+        if (gitHost is not null)
+        {
+            arguments = ["env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.curloptResolve",
+                $"GIT_CONFIG_VALUE_0=github.com:443:{gitHost}", .. arguments];
+        }
         return forceGitUpdates ? [.. arguments, "--force"] : arguments;
     }
 

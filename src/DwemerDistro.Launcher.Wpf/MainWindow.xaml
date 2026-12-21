@@ -2995,6 +2995,38 @@
                         </Border>
 
                         <TextBlock Text="UPDATE OPTIONS" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,12,0,10" />
+                        <Border Style="{StaticResource GameCenter.SettingRow}" DataContext="{Binding GitDns}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Git Update DNS" Style="{StaticResource GameCenter.SettingRowTitle}" />
+                                    <TextBlock Text="Choose how Git finds github.com for distro, component and mod server updates. Other connections keep their usual DNS."
+                                               Style="{StaticResource GameCenter.SettingRowDescription}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Status}" Foreground="{StaticResource GameCenter.Gold}" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="208" Margin="0,0,12,0">
+                                    <ComboBox SelectedIndex="{Binding SelectedIndex}" Style="{StaticResource GameCenter.ComboBox}"
+                                              AutomationProperties.Name="Git Update DNS">
+                                        <ComboBoxItem Content="System default" />
+                                        <ComboBoxItem Content="Cloudflare (1.1.1.1)" />
+                                        <ComboBoxItem Content="Google (8.8.8.8)" />
+                                        <ComboBoxItem Content="Custom DNS" />
+                                    </ComboBox>
+                                    <TextBox Text="{Binding CustomServer, UpdateSourceTrigger=PropertyChanged}" MaxLength="45"
+                                             Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}"
+                                             Margin="0,6,0,0" Padding="6,4" Background="{StaticResource GameCenter.PanelRaised}"
+                                             Foreground="{StaticResource GameCenter.Text}" CaretBrush="{StaticResource GameCenter.Text}"
+                                             AutomationProperties.Name="Custom DNS server IP address" ToolTip="DNS server IP address" />
+                                </StackPanel>
+                                <Button Grid.Column="2" Content="Save" Command="{Binding SaveCommand}"
+                                        Style="{StaticResource GameCenter.SettingRowButton}" AutomationProperties.Name="Save Git Update DNS" />
+                            </Grid>
+                        </Border>
                         <Border Style="{StaticResource GameCenter.SettingRow}">
                             <!-- Checkbox-led row, like Dwemer Dashboard WebUI below: the checkbox label is
                                  the row title, and the description, the standing warning, and the saved

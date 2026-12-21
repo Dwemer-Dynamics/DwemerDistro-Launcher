@@ -261,6 +261,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         _launcherUpdateService = new LauncherUpdateService(_httpClient, _processRunner);
         _launcherReleaseNoticeService = new LauncherReleaseNoticeService();
         _updatePreferences = new UpdatePreferencesService();
+        GitDns = new GitUpdateDnsViewModel(_updatePreferences);
         LoadForceGitUpdates();
         // Read before any command exists, so no writer is ever offered over an unfinished system upgrade.
         _systemUpgradeBlocksWrites = TrixieJournalStore.BlocksWrites(_systemUpgradeJournal.Read(), _wsl.GetDistroRegistrationId());
@@ -882,6 +883,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand OpenServerFolderCommand { get; }
     public RelayCommand OpenFirstRunSetupCommand { get; }
     public AsyncRelayCommand SaveDashboardAutoOpenCommand { get; }
+    public GitUpdateDnsViewModel GitDns { get; }
     public RelayCommand ConfirmForceGitUpdatesCommand { get; }
     public AsyncRelayCommand OpenChimCommand { get; }
     public AsyncRelayCommand OpenStobeCommand { get; }
@@ -3202,7 +3204,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 databaseResult = database;
                 _ = _dispatcher.BeginInvoke(EndDatabaseUpdateProgress);
             },
-                systemUpgrade, system => systemResult = system, migrationEntry, startSystemUpgrade);
+                systemUpgrade, system => systemResult = system, migrationEntry, startSystemUpgrade, GitDns.SavedServer);
             _distroUpdateTask = updateTask;
             var outcome = await updateTask.ConfigureAwait(false);
             var result = outcome.Command;
@@ -3264,13 +3266,16 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     /// <paramref name="passPreserveFlag"/> passes Core's <see cref="CorePreserveLocalChanges"/> to update.sh, through sudo
     /// with <c>env</c> because sudo resets the environment, and to update_gws; see <see cref="BuildSharedComponentsUpdateCommand"/>.
     /// </summary>
-    internal static string BuildSystemUpdateCommand(bool preserveLocalChanges = false, bool passPreserveFlag = false)
+    internal static string BuildSystemUpdateCommand(bool preserveLocalChanges = false, bool passPreserveFlag = false,
+        IPAddress? gitHost = null)
     {
         return
             "export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null " +
-            "GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= " +
+            $"GIT_CONFIG_COUNT={(gitHost is null ? 3 : 4)} GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= " +
             "GIT_CONFIG_KEY_1=http.extraHeader GIT_CONFIG_VALUE_1= " +
-            "GIT_CONFIG_KEY_2=http.https://github.com/.extraheader GIT_CONFIG_VALUE_2= && " +
+            "GIT_CONFIG_KEY_2=http.https://github.com/.extraheader GIT_CONFIG_VALUE_2= " +
+            (gitHost is null ? "" : $"GIT_CONFIG_KEY_3=http.curloptResolve GIT_CONFIG_VALUE_3=github.com:443:{gitHost} ") +
+            "&& " +
             "cd /home/dwemer/dwemerdistro && " +
             BuildUpdateStageMarker(UpdateStageDownload) +
             "if [ ! -d .git ]; then git init; fi && " +

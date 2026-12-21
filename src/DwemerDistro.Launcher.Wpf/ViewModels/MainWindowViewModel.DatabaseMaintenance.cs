@@ -1,3 +1,4 @@
+using System.Net;
 using System.Windows;
 using DwemerDistro.Launcher.Wpf.Models;
 using DwemerDistro.Launcher.Wpf.Services;
@@ -447,10 +448,12 @@ public sealed partial class MainWindowViewModel
         TrixieUpdateMigration? systemUpgrade = null,
         Action<TrixieMaintenanceResult>? systemUpgradeFinished = null,
         bool migrationEntry = false,
-        bool startSystemUpgrade = false) =>
+        bool startSystemUpgrade = false,
+        IPAddress? dnsServer = null) =>
         RunSharedDistroUpdatePipelineAsync((command, lines, token) => DistroUpdateRunner.RunAsync(wsl, command, lines, token),
             migration, output, migrationLog, phaseTimeout, cancellationToken, waitToken, databaseFinished, systemUpgrade,
-            systemUpgradeFinished, migrationEntry, startSystemUpgrade);
+            systemUpgradeFinished, migrationEntry, startSystemUpgrade,
+            token => GitUpdateDns.ResolveAsync(wsl, dnsServer, token));
 
     /// <summary>The same pipeline with the scripted phases run by <paramref name="runUpdate"/>, so a test sees each command.</summary>
     internal static async Task<SharedDistroUpdateResult> RunSharedDistroUpdatePipelineAsync(
@@ -465,7 +468,8 @@ public sealed partial class MainWindowViewModel
         TrixieUpdateMigration? systemUpgrade = null,
         Action<TrixieMaintenanceResult>? systemUpgradeFinished = null,
         bool migrationEntry = false,
-        bool startSystemUpgrade = false)
+        bool startSystemUpgrade = false,
+        Func<CancellationToken, Task<IPAddress?>>? resolveGitHost = null)
     {
         // The user's Start applies to the moment they confirmed with no game open; a game seen since voids it.
         var gameSeen = false;
@@ -475,7 +479,7 @@ public sealed partial class MainWindowViewModel
         {
             return await RunSharedDistroUpdatePipelineCoreAsync(runUpdate, migration, output, migrationLog, phaseTimeout,
                 cancellationToken, waitToken, databaseFinished, systemUpgrade, systemUpgradeFinished, migrationEntry,
-                startSystemUpgrade, () => gameSeen).ConfigureAwait(false);
+                startSystemUpgrade, () => gameSeen, resolveGitHost).ConfigureAwait(false);
         }
         finally
         {
@@ -496,7 +500,8 @@ public sealed partial class MainWindowViewModel
         Action<TrixieMaintenanceResult>? systemUpgradeFinished,
         bool migrationEntry,
         bool startSystemUpgrade,
-        Func<bool> gameSeen)
+        Func<bool> gameSeen,
+        Func<CancellationToken, Task<IPAddress?>>? resolveGitHost)
     {
         try
         {
@@ -522,7 +527,8 @@ public sealed partial class MainWindowViewModel
         {
             phase.CancelAfter(phaseTimeout);
             keepLocal = systemUpgrade is not null && await systemUpgrade.KeepsLocalChangesAsync(phase.Token).ConfigureAwait(false);
-            core = await runUpdate(BuildSystemUpdateCommand(keepLocal, keepLocal && migrationEntry), output, phase.Token).ConfigureAwait(false);
+            var gitHost = resolveGitHost is null ? null : await resolveGitHost(phase.Token).ConfigureAwait(false);
+            core = await runUpdate(BuildSystemUpdateCommand(keepLocal, keepLocal && migrationEntry, gitHost), output, phase.Token).ConfigureAwait(false);
         }
 
         if (!core.Succeeded)
