@@ -87,7 +87,7 @@ public sealed partial class MainWindowViewModel
             lines.Add($"WSL address: {wslIp ?? "[unavailable; distro stopped, missing, or status check failed]"}");
             var targets = new HashSet<(string Host, int Port)>();
             using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(3) };
-            foreach (var (game, port) in new[] { ("skyrim", LauncherConstants.SkyrimServerPort), ("stobe", LauncherConstants.StobeServerPort), ("dialectic", LauncherConstants.DialecticServerPort), ("reign", LauncherConstants.ReignServerPort), ("lorkhan", LauncherConstants.LorkhanServerPort) })
+            foreach (var (game, port) in new[] { ("skyrim", LauncherConstants.SkyrimServerPort), ("chim4", LauncherConstants.ChimServerPort), ("stobe", LauncherConstants.StobeServerPort), ("dialectic", LauncherConstants.DialecticServerPort), ("reign", LauncherConstants.ReignServerPort), ("lorkhan", LauncherConstants.LorkhanServerPort) })
             {
                 foreach (var host in new[] { "127.0.0.1", wslIp }.OfType<string>()) targets.Add((host, port));
                 foreach (var address in pcAddresses.Where(a => DiagnosticEvidenceService.IsLocalAddress(a.Address)).Take(3))

@@ -13,7 +13,8 @@ public static class LauncherConstants
     public const int SkyrimProxyPort = 7513;
     public const int LorkhanProxyPort = 7514;
     public const int DiscoveryPort = 7135;
-    public const int SkyrimServerPort = 8081;
+    public const int SkyrimServerPort = 8081; // Legacy Skyrim discovery and proxy.
+    public const int ChimServerPort = 8100;
     public const int StobeServerPort = 8083;
     public const int StarfieldServerPort = 8087;
     public const int DialecticServerPort = 8088;
@@ -24,7 +25,7 @@ public static class LauncherConstants
     public const string CustomModCreationGuideUrl = "https://github.com/Dwemer-Dynamics/Kagrenac";
     public const string DiscordUrl = "https://discord.com/invite/NDn9qud2ug";
     public const string PatreonUrl = "https://www.patreon.com/DwemerDynamics";
-    public const string ChimServerUiUrl = "http://127.0.0.1:8081/HerikaServer/ui/";
+    public const string HerikaServerUiUrl = "http://127.0.0.1:8081/HerikaServer/ui/";
     public const string StobeServerUiUrl = "http://127.0.0.1:8083/StobeServer/ui/";
     public const string DialecticServerUiUrl = "http://127.0.0.1:8088/DialecticServer/ui/";
 

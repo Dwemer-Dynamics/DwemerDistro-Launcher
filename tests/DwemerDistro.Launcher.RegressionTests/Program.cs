@@ -323,6 +323,10 @@ try
     }
     finally { listener.Stop(); }
 
+    Assert(DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=chim4 HTTP/1.1\r\n\r\n") == 8100
+           && DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=skyrim HTTP/1.1\r\n\r\n") == 8081
+           && DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=chim HTTP/1.1\r\n\r\n") == 8081,
+        "CHIM discovery must keep the legacy Skyrim routes separate.");
     Assert(LauncherConstants.LorkhanProxyPort == 7514 && LauncherConstants.LorkhanServerPort == 8090,
         "LORKHAN must keep its dedicated launcher proxy and WSL server ports.");
     Assert(DiscoveryService.GetLoopbackDiscoveryTarget("GET /discover?game=lorkhan HTTP/1.1\r\n\r\n")
@@ -1056,6 +1060,7 @@ finally
         "A running operation on the open Components page must never release it.");
 
     Assert(MainWindowViewModel.ResolveServerWebPageUrl("CHIM") == "http://127.0.0.1:8081/HerikaServer/ui/"
+           && MainWindowViewModel.ResolveServerWebPageUrl("CHIM4") == "http://127.0.0.1:8100/chim/ui/"
            && MainWindowViewModel.ResolveServerWebPageUrl("STOBE") == "http://127.0.0.1:8083/StobeServer/ui/"
            && MainWindowViewModel.ResolveServerWebPageUrl("DIALECTIC") == "http://127.0.0.1:8088/DialecticServer/ui/",
         "Each mod webpage button must open that product's local web UI, not its Nexus page.");

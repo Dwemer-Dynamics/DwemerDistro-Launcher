@@ -337,9 +337,14 @@ public sealed class DiscoveryService
             : null;
     }
 
-    private static int GetDiscoveryTargetPort(string request)
+    internal static int GetDiscoveryTargetPort(string request)
     {
         var game = GetGame(request);
+        if (game is "chim4")
+        {
+            return LauncherConstants.ChimServerPort;
+        }
+
         if (game is "kenshi" or "stobe")
         {
             return LauncherConstants.StobeServerPort;

@@ -78,20 +78,33 @@ Fresh installs give each local TTS service its own port. Existing Chatterbox or 
 | Port | Service | Purpose |
 | ---: | --- | --- |
 | `7135` | Launcher discovery | Tells supported game clients which WSL server address and port to use. |
-| `7513` | Skyrim TCP proxy | Windows loopback proxy to the CHIM server on port `8081`. |
-| `8081` | CHIM / Skyrim | Canonical CHIM web and API server. |
+| `7513` | Skyrim TCP proxy | Windows loopback proxy to the legacy server on port `8081`. |
+| `8081` | Legacy CHIM / Skyrim | HerikaServer and Dwemer Dashboard. Existing Skyrim discovery stays here. |
 | `8083` | Stobe / Kenshi | Canonical Stobe web and API server. |
 | `8085` | Legacy/development Apache listener | Kept by some existing distro images for compatibility; the launcher does not use it as Dialectic's canonical URL. |
 | `8087` | Starfield | Reserved for the Starfield server. |
 | `8088` | Dialectic / Fallout New Vegas | Canonical Dialectic web and API server. |
 | `8089` | Reign / Bannerlord | Canonical Reign web and API server. |
+| `8090` | Lorkhan | LorkhanServer. |
+| `8100` | CHIM / Skyrim | Web UI, API and WebSocket proxy under `/chim/`. Discovery uses `/discover?game=chim4`. |
+
+### CHIM reserved ports
+
+DwemerDistro reserves TCP `8100` through `8109` for CHIM. Use `http://127.0.0.1:8100/chim` on the game PC or substitute the server's network address. Only the web port needs to be reachable from the game.
+
+| Port | Service |
+| ---: | --- |
+| `8101` | WebSocket backend for `/chim/ws` |
+| `8102` | Internal notification HTTP API |
+| `8103` | PHP-FPM when using TCP |
+| `8104` to `8109` | Reserved for future CHIM services |
 
 ### Internal Runtime Services
 
 | Port | Service | Purpose |
 | ---: | --- | --- |
 | `5432` | PostgreSQL | Shared local database used by the server applications. |
-| `12345` | CHIM background listener | Internal CHIM background-service communication and heartbeat. |
+| `12345` | Legacy CHIM background listener | Internal CHIM background-service communication and heartbeat. |
 | `12346` | Stobe background listener | Internal Stobe background-service communication and heartbeat. |
 | `12347` | Dialectic background listener | Internal Dialectic background-service communication and heartbeat. |
 
