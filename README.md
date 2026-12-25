@@ -146,3 +146,31 @@ the installer, ZIP and checksums to GitHub Releases manually.
 
 Installed launchers detect newer releases in the bottom `Launcher` section.
 Local candidates do not create releases or update users automatically.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Signed programs: `DwemerDistro.exe`, `DwemerDistroUpdater.exe` and `DwemerDistroInstaller.exe`, built from the public DwemerDistro-Launcher and DwemerDistro-Installer repositories.
+
+### Team roles
+
+| Role | Members |
+| --- | --- |
+| Committers and reviewers | [RANGROO](https://github.com/RANGROO) |
+| Approvers | [RANGROO](https://github.com/RANGROO) |
+
+Every release is approved for signing by hand. Changes from people outside the team are reviewed before they are merged.
+
+### Privacy policy
+
+DwemerDistro sends no telemetry, usage statistics or crash reports.
+
+It connects to other systems only in these cases:
+
+- **Launcher updates:** each time it starts, the launcher checks GitHub Releases for a newer version.
+- **Your requests:** when you install, update or repair a server or component, the launcher downloads it from its source, such as GitHub, Hugging Face or the Debian package mirrors.
+- **Services you configure:** when you enter an API key for an AI, speech or translation provider, your game's server sends requests to that provider.
+- **The Assistant:** if you turn it on and sign in, it uses your own account with the AI service you chose.
+
+These services have their own privacy policies.
