@@ -1949,6 +1949,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
     private async Task OpenServerWebPageAsync(string gameKey)
     {
+        // The new CHIM keeps the internal key CHIM4; people see its product name.
+        var webPageName = gameKey == "CHIM4" ? "CHIM" : gameKey;
         var url = ResolveServerWebPageUrl(gameKey);
         if (url is null)
         {
@@ -1968,18 +1970,18 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
             MessageBox.Show(
                 IsServerRunning
-                    ? $"The server is running, but the {gameKey} Webpage is not responding.\n\nWait a few moments and try again."
-                    : $"The server is already starting, but the {gameKey} Webpage is not responding yet.\n\nWait a few moments and try again.",
-                $"{gameKey} Webpage",
+                    ? $"The server is running, but the {webPageName} Webpage is not responding.\n\nWait a few moments and try again."
+                    : $"The server is already starting, but the {webPageName} Webpage is not responding yet.\n\nWait a few moments and try again.",
+                $"{webPageName} Webpage",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
         }
 
         var confirmed = MessageBox.Show(
-            $"The Dwemer Distro server is not running, so the {gameKey} Webpage is unavailable.\n\n" +
+            $"The Dwemer Distro server is not running, so the {webPageName} Webpage is unavailable.\n\n" +
             "Start the server now?",
-            $"{gameKey} Webpage",
+            $"{webPageName} Webpage",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -1989,7 +1991,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         }
 
         StartServerCommand.Execute(null);
-        AppendLog($"Waiting up to {ServerWebPageStartupTimeout.TotalSeconds:0} seconds for the {gameKey} Webpage.{Environment.NewLine}");
+        AppendLog($"Waiting up to {ServerWebPageStartupTimeout.TotalSeconds:0} seconds for the {webPageName} Webpage.{Environment.NewLine}");
 
         if (await WaitForServerWebPageAsync(url).ConfigureAwait(true))
         {
@@ -1997,11 +1999,11 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             return;
         }
 
-        AppendLog($"The {gameKey} Webpage did not respond before the wait ended.{Environment.NewLine}", "yellow");
+        AppendLog($"The {webPageName} Webpage did not respond before the wait ended.{Environment.NewLine}", "yellow");
         MessageBox.Show(
-            $"The server is still starting and the {gameKey} Webpage did not become available in time.\n\n" +
+            $"The server is still starting and the {webPageName} Webpage did not become available in time.\n\n" +
             "Try opening it again in a few minutes.",
-            $"{gameKey} Webpage",
+            $"{webPageName} Webpage",
             MessageBoxButton.OK,
             MessageBoxImage.Warning);
     }

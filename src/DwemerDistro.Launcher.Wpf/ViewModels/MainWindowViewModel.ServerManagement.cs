@@ -823,7 +823,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var window = new ModChangelogWindow(modKey, async cancellationToken =>
+        var window = new ModChangelogWindow(modKey == "CHIM4" ? "CHIM" : modKey, async cancellationToken =>
         {
             if (_modChangelogs.TryGetValue((modKey, beta), out var cached))
             {
