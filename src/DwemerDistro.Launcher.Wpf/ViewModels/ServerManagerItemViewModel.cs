@@ -434,7 +434,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
     {
         return product switch
         {
-            ServerProduct.Herika => "CHIM",
+            ServerProduct.Herika => "CHIM (Legacy)",
             ServerProduct.Stobe => "STOBE",
             ServerProduct.Dialectic => "Dialectic",
             ServerProduct.Reign => "Reign",

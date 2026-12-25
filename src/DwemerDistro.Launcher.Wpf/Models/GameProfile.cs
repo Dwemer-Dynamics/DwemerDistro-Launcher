@@ -20,7 +20,7 @@ public sealed record GameProfile(
         {
             new GameProfile(
                 "CHIM",
-                "CHIM",
+                "CHIM (Legacy)",
                 "Skyrim Special Edition / Skyrim VR",
                 "Meaningful conversations, memories, relationships, and unscripted life across Skyrim.",
                 "pack://application:,,,/Assets/GameCenter/chim-hero.jpg",

@@ -17,7 +17,7 @@ internal static class ModChangelogService
     /// <summary>The GitHub repository whose releases carry the mod's changelog, or null for a mod without releases.</summary>
     internal static string? RepositoryFor(string modKey) => modKey switch
     {
-        "CHIM" => "Dwemer-Dynamics/CHIM",
+        "CHIM" => "Dwemer-Dynamics/CHIM-Legacy",
         "STOBE" => "Dwemer-Dynamics/STOBE",
         "DIALECTIC" => "Dwemer-Dynamics/Dialectic",
         "REIGN" => "Dwemer-Dynamics/Reign",
