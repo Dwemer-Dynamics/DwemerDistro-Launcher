@@ -10,7 +10,8 @@ public enum ServerProduct
     Stobe,
     Dialectic,
     Reign,
-    Lorkhan
+    Lorkhan,
+    Chim
 }
 
 /// <summary>Install state reported by <c>ddistro_server status all --json</c>.</summary>

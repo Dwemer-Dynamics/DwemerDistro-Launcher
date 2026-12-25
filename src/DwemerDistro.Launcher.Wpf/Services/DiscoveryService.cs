@@ -340,7 +340,8 @@ public sealed class DiscoveryService
     internal static int GetDiscoveryTargetPort(string request)
     {
         var game = GetGame(request);
-        if (game is "chim4")
+        // The new CHIM asks for "chim"; "chim4" stays for clients built before the rename.
+        if (game is "chim" or "chim4")
         {
             return LauncherConstants.ChimServerPort;
         }

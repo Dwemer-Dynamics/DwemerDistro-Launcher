@@ -68,7 +68,8 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         {
             // Reign's production branch is "reign" (shown as Main); Dev is its beta.
             ServerProduct.Reign => new[] { "Reign", "Dev" },
-            ServerProduct.Lorkhan => new[] { "Dev" },
+            // LORKHAN and the new CHIM ship only their beta, so Dev ("Beta") is their one release.
+            ServerProduct.Lorkhan or ServerProduct.Chim => new[] { "Dev" },
             _ => new[] { "Main", "Dev" }
         });
         _selectedBranch = Branches[0];
@@ -84,7 +85,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         UninstallCommand = new AsyncRelayCommand(() => _uninstall(this), () => CanUninstall);
         ChangelogCommand = new RelayCommand(() => showChangelog?.Invoke(this));
 
-        // Only Main/Beta products get release switch buttons; Reign uses its branch list and Dev-only Lorkhan gets none.
+        // Only Main/Beta products get release switch buttons; Reign uses its branch list and Dev-only Lorkhan and CHIM get none.
         ReleaseOptions = HasReleaseSwitch
             ? [new ReleaseOptionViewModel(this, ServerBranchChannel.Main), new ReleaseOptionViewModel(this, ServerBranchChannel.Dev)]
             : [];
@@ -290,9 +291,9 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         get => _selectedBranch;
         set
         {
-            // LORKHAN is Dev-only; Reign accepts only its listed branches and otherwise falls back to Main.
+            // LORKHAN and CHIM are Dev-only; Reign accepts only its listed branches and otherwise falls back to Main.
             var branch = value;
-            if (Product is ServerProduct.Lorkhan || (Product is ServerProduct.Reign && !Branches.Contains(value)))
+            if (Product is ServerProduct.Lorkhan or ServerProduct.Chim || (Product is ServerProduct.Reign && !Branches.Contains(value)))
             {
                 branch = Branches[0];
             }
@@ -439,6 +440,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
             ServerProduct.Dialectic => "Dialectic",
             ServerProduct.Reign => "Reign",
             ServerProduct.Lorkhan => "LORKHAN",
+            ServerProduct.Chim => "CHIM",
             _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown server product.")
         };
     }
@@ -457,7 +459,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         _version = status?.Version;
         _port = status?.Port;
         _errorText = null;
-        if (Product is ServerProduct.Reign or ServerProduct.Lorkhan)
+        if (Product is ServerProduct.Reign or ServerProduct.Lorkhan or ServerProduct.Chim)
         {
             _versionStatusText = status?.Version ?? "Version unavailable";
             _versionStatusColor = string.IsNullOrWhiteSpace(status?.Version) ? "Yellow" : "LimeGreen";
@@ -465,7 +467,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
         }
 
         // Follow the installed branch until the user stages a different update target.
-        if (Product is not ServerProduct.Lorkhan && !_hasExplicitBranchSelection && status?.Branch is not null)
+        if (Product is not (ServerProduct.Lorkhan or ServerProduct.Chim) && !_hasExplicitBranchSelection && status?.Branch is not null)
         {
             var channel = MapBranchToChannel(status.Branch, status.ProductionBranch, status.DevelopmentBranch);
             // A Reign checkout on a branch it does not list (such as main) keeps the current choice.

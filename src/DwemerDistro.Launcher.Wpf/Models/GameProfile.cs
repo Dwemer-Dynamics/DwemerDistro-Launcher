@@ -28,6 +28,13 @@ public sealed record GameProfile(
                 "pack://application:,,,/Assets/GameCenter/chim-icon.png",
                 "pack://application:,,,/Assets/GameCenter/chim-backdrop.jpg"),
             new GameProfile(
+                "CHIM4", "CHIM (Beta)", "Skyrim Special Edition",
+                "The new CHIM, rebuilt for conversations, memories and life across Skyrim. Requires a new save.",
+                "pack://application:,,,/Assets/GameCenter/chim-hero.jpg",
+                "pack://application:,,,/Assets/GameCenter/chim-rail.jpg",
+                "pack://application:,,,/Assets/GameCenter/chim-icon.png",
+                "pack://application:,,,/Assets/GameCenter/chim-backdrop.jpg"),
+            new GameProfile(
                 "LORKHAN", "LORKHAN (Beta)", "Morrowind / OpenMW",
                 "Character conversations, memories, and actions across Morrowind.",
                 "pack://application:,,,/Assets/GameCenter/lorkhan-hero.jpg",

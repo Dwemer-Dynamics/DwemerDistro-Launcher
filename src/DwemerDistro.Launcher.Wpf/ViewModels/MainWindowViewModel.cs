@@ -301,6 +301,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         OpenStobeCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("STOBE"), () => CanAccessDistro() && StobeManager.CanUseInstalledFeatures);
         OpenDialecticCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("DIALECTIC"), () => CanAccessDistro() && DialecticManager.CanUseInstalledFeatures);
         OpenLorkhanCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("LORKHAN"), () => CanAccessDistro() && LorkhanManager.CanUseInstalledFeatures);
+        OpenChimBetaCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("CHIM4"), () => CanAccessDistro() && ChimManager.CanUseInstalledFeatures);
         OpenReignCommand = new AsyncRelayCommand(() => OpenServerWebPageAsync("REIGN"), () => CanAccessDistro() && ReignManager.CanUseInstalledFeatures);
         // Nexus pages are plain external links: they never probe WSL, never start a server, and
         // stay usable whatever the local server is doing.
@@ -318,6 +319,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         OpenDialecticLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("DIALECTIC"));
         OpenReignLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("REIGN"));
         OpenLorkhanLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("LORKHAN"));
+        OpenChimBetaLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("CHIM4"));
         OpenStobeLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("STOBE"));
         OpenWikiCommand = new RelayCommand(() => _processRunner.OpenExternalUrl(LauncherConstants.WikiUrl));
         OpenCustomModCreationGuideCommand = new RelayCommand(() => _processRunner.OpenExternalUrl(LauncherConstants.CustomModCreationGuideUrl));
@@ -891,6 +893,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public AsyncRelayCommand OpenReignCommand { get; }
 
     public AsyncRelayCommand OpenLorkhanCommand { get; }
+    public AsyncRelayCommand OpenChimBetaCommand { get; }
     public RelayCommand ShowC3ChangelogCommand { get; }
     public RelayCommand DownloadC3Command { get; }
     public RelayCommand OpenChimNexusCommand { get; }
@@ -902,6 +905,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand OpenDialecticLogsCommand { get; }
     public RelayCommand OpenReignLogsCommand { get; }
     public RelayCommand OpenLorkhanLogsCommand { get; }
+    public RelayCommand OpenChimBetaLogsCommand { get; }
     public RelayCommand OpenStobeLogsCommand { get; }
     public RelayCommand OpenWikiCommand { get; }
     public RelayCommand OpenCustomModCreationGuideCommand { get; }
@@ -1729,6 +1733,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 BuildChimSkyrimAgentLogButtonCandidates(documentsFolder)),
             "CHIM_VR" => new LocalGameLogTarget("AIAgent.log", "Skyrim VR",
                 BuildChimSkyrimVrAgentLogCandidates(documentsFolder)),
+            "CHIM4" => new LocalGameLogTarget("chim.log", "Skyrim",
+                BuildChimBetaLogCandidates(documentsFolder)),
             "DIALECTIC" => new LocalGameLogTarget("dialectic.log", "Fallout New Vegas",
                 BuildDialecticPluginLogCandidates(documentsFolder)),
             "STOBE" => new LocalGameLogTarget("Stobe.log", "Kenshi",
@@ -1943,6 +1949,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
     private async Task OpenServerWebPageAsync(string gameKey)
     {
+        // The new CHIM keeps the internal key CHIM4; people see its product name.
+        var webPageName = gameKey == "CHIM4" ? "CHIM" : gameKey;
         var url = ResolveServerWebPageUrl(gameKey);
         if (url is null)
         {
@@ -1962,18 +1970,18 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
             MessageBox.Show(
                 IsServerRunning
-                    ? $"The server is running, but the {gameKey} Webpage is not responding.\n\nWait a few moments and try again."
-                    : $"The server is already starting, but the {gameKey} Webpage is not responding yet.\n\nWait a few moments and try again.",
-                $"{gameKey} Webpage",
+                    ? $"The server is running, but the {webPageName} Webpage is not responding.\n\nWait a few moments and try again."
+                    : $"The server is already starting, but the {webPageName} Webpage is not responding yet.\n\nWait a few moments and try again.",
+                $"{webPageName} Webpage",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
         }
 
         var confirmed = MessageBox.Show(
-            $"The Dwemer Distro server is not running, so the {gameKey} Webpage is unavailable.\n\n" +
+            $"The Dwemer Distro server is not running, so the {webPageName} Webpage is unavailable.\n\n" +
             "Start the server now?",
-            $"{gameKey} Webpage",
+            $"{webPageName} Webpage",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -1983,7 +1991,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         }
 
         StartServerCommand.Execute(null);
-        AppendLog($"Waiting up to {ServerWebPageStartupTimeout.TotalSeconds:0} seconds for the {gameKey} Webpage.{Environment.NewLine}");
+        AppendLog($"Waiting up to {ServerWebPageStartupTimeout.TotalSeconds:0} seconds for the {webPageName} Webpage.{Environment.NewLine}");
 
         if (await WaitForServerWebPageAsync(url).ConfigureAwait(true))
         {
@@ -1991,11 +1999,11 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             return;
         }
 
-        AppendLog($"The {gameKey} Webpage did not respond before the wait ended.{Environment.NewLine}", "yellow");
+        AppendLog($"The {webPageName} Webpage did not respond before the wait ended.{Environment.NewLine}", "yellow");
         MessageBox.Show(
-            $"The server is still starting and the {gameKey} Webpage did not become available in time.\n\n" +
+            $"The server is still starting and the {webPageName} Webpage did not become available in time.\n\n" +
             "Try opening it again in a few minutes.",
-            $"{gameKey} Webpage",
+            $"{webPageName} Webpage",
             MessageBoxButton.OK,
             MessageBoxImage.Warning);
     }
@@ -4132,6 +4140,11 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             ("HerikaServer service", "/var/www/html/HerikaServer/log/service.log"),
             ("HerikaServer manager", "/var/www/html/HerikaServer/log/manager.log"),
             ("HerikaServer relationship_worker", "/var/www/html/HerikaServer/log/relationship_worker.log"),
+            ("CHIM Server php-errors", "/opt/chim/log/php-errors.log"),
+            ("CHIM Server notify-server", "/opt/chim/log/notify-server.out"),
+            ("CHIM Server worker-supervisor", "/opt/chim/log/worker-supervisor.out"),
+            ("CHIM Server apache-error", "/var/log/apache2/chim-error.log"),
+            ("CHIM Server diagnostic events", "/var/log/chim-diagnostics/events.jsonl"),
             ("LorkhanServer lorkhan", "/var/log/lorkhanserver/lorkhan.log"),
             ("LorkhanServer context_sent_to_llm", "/var/log/lorkhanserver/context_sent_to_llm.log"),
             ("LorkhanServer context_sent_to_llm_fast", "/var/log/lorkhanserver/context_sent_to_llm_fast.log"),
@@ -4306,6 +4319,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         {
             ("CHIM Skyrim AIAgent.log", BuildChimSkyrimAgentLogButtonCandidates(documents)),
             ("CHIM Skyrim VR AIAgent.log", BuildChimSkyrimVrAgentLogCandidates(documents)),
+            ("CHIM (Beta) Skyrim chim.log", BuildChimBetaLogCandidates(documents)),
             ("Skyrim Papyrus.0.log", ExpandDocumentsLogTemplates([
                 @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log",
                 @"%USERPROFILE%\Documents\My Games\Skyrim.INI\Logs\Script\Papyrus.0.log",
@@ -4383,6 +4397,15 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     internal static string[] BuildChimSkyrimVrAgentLogCandidates(string? documentsFolder) =>
         ExpandDocumentsLogTemplates(
             [@"%USERPROFILE%\Documents\My Games\Skyrim VR\SKSE\AIAgent.log"],
+            documentsFolder);
+
+    /// <summary>The new CHIM plugin writes chim.log to the SKSE log folder of the game that loaded it.</summary>
+    internal static string[] BuildChimBetaLogCandidates(string? documentsFolder) =>
+        ExpandDocumentsLogTemplates(
+            [
+                @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\SKSE\chim.log",
+                @"%USERPROFILE%\Documents\My Games\Skyrim.INI\SKSE\chim.log"
+            ],
             documentsFolder);
 
     /// <summary>
