@@ -63,7 +63,7 @@ public sealed partial class MainWindowViewModel
         ReignManager = CreateServerManagerItem(ServerProduct.Reign, "REIGN");
         LorkhanManager = CreateServerManagerItem(ServerProduct.Lorkhan, "LORKHAN");
         ChimManager = CreateServerManagerItem(ServerProduct.Chim, "CHIM4");
-        ServerManagers = [HerikaManager, ChimManager, LorkhanManager, DialecticManager, StobeManager, ReignManager];
+        ServerManagers = [ChimManager, HerikaManager, LorkhanManager, DialecticManager, StobeManager, ReignManager];
 
         // The three items live for the window's lifetime, so watching each one's busy flag needs no
         // detach: it is how one product's running operation disables the others' single-product
@@ -557,14 +557,15 @@ public sealed partial class MainWindowViewModel
 
         var (progressVerb, pastVerb, failureVerb) = DescribeOperation(operation);
         var branchChoice = ServerManagementService.ToBranchChoice(branch);
-        // Main/Beta products name the release as their switch does ("Beta", not "Dev"); Reign and
-        // Lorkhan pick from a branch list and keep the branch name.
-        var branchLabel = item.HasReleaseSwitch ? ServerManagerItemViewModel.ToReleaseName(branch) : branchChoice;
+        // Main/Beta products, and the Beta-only LORKHAN and new CHIM, name the release as their picker
+        // does ("Beta", not "Dev"); Reign picks from a branch list and keeps the branch name.
+        var namesRelease = item.HasReleaseSwitch || item.Product is ServerProduct.Lorkhan or ServerProduct.Chim;
+        var branchLabel = namesRelease ? ServerManagerItemViewModel.ToReleaseName(branch) : branchChoice;
 
         RunOnUi(() => item.BeginOperation($"{progressVerb} ({branchLabel})..."));
         RequestConsole();
         AppendLog(
-            $"{Environment.NewLine}{progressVerb} {item.DisplayName} on the {branchLabel} {(item.HasReleaseSwitch ? "release" : "branch")}...{Environment.NewLine}",
+            $"{Environment.NewLine}{progressVerb} {item.DisplayName} on the {branchLabel} {(namesRelease ? "release" : "branch")}...{Environment.NewLine}",
             "green");
 
         var outcome = ServerOperationOutcome.Failed;
@@ -823,7 +824,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var window = new ModChangelogWindow(modKey == "CHIM4" ? "CHIM" : modKey, async cancellationToken =>
+        var window = new ModChangelogWindow(modKey == "CHIM4" ? "CHIM (4)" : modKey, async cancellationToken =>
         {
             if (_modChangelogs.TryGetValue((modKey, beta), out var cached))
             {

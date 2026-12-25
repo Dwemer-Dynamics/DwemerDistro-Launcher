@@ -729,6 +729,13 @@
                                         <DataTrigger Binding="{Binding Key}" Value="ECHOES">
                                             <Setter TargetName="GameLabel" Property="Text" Value="ECHOES" />
                                         </DataTrigger>
+                                        <!-- Both CHIMs keep their CHIM4 and CHIM keys; their rail buttons read CHIM (4) and CHIM (Legacy). -->
+                                        <DataTrigger Binding="{Binding Key}" Value="CHIM4">
+                                            <Setter TargetName="GameLabel" Property="Text" Value="CHIM (4)" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Key}" Value="CHIM">
+                                            <Setter TargetName="GameLabel" Property="Text" Value="CHIM (Legacy)" />
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -1355,18 +1362,18 @@
                                                     </Grid>
                                                 </StackPanel>
                                             </HeaderedContentControl>
-                                            <Button Content="Install CHIM" Command="{Binding ChimManager.InstallCommand}" Tag="&#xE896;"
+                                            <Button Content="Install CHIM (4)" Command="{Binding ChimManager.InstallCommand}" Tag="&#xE896;"
                                                     Style="{StaticResource GameCenter.ModAction.OpenButton}" Margin="0,12,0,0"
-                                                    AutomationProperties.Name="Install CHIM"
+                                                    AutomationProperties.Name="Install CHIM (4)"
                                                     AutomationProperties.HelpText="Download and install this server on the selected release. Nothing else is changed." />
                                         </StackPanel>
 
                                         <!-- Installed: copper Open, then Update (release and update), Files & logs, and Manage with the purge last.
                                              The update row's DataContext is the manager so its style can watch IsUpdateAvailable. -->
                                         <StackPanel Visibility="{Binding ChimManager.ShowInstalledActions, Converter={StaticResource BoolToVisibility}}">
-                                            <Button Content="Open CHIM" Command="{Binding OpenChimBetaCommand}"
+                                            <Button Content="Open CHIM (4)" Command="{Binding OpenChimBetaCommand}"
                                                     Style="{StaticResource GameCenter.ModAction.GoOpenButton}"
-                                                    AutomationProperties.Name="Open CHIM"
+                                                    AutomationProperties.Name="Open CHIM (4)"
                                                     AutomationProperties.HelpText="Open the CHIM server webpage in your browser. If it is unavailable, the launcher can start the server first." />
                                             <HeaderedContentControl Header="Update" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
@@ -1390,7 +1397,7 @@
                                                     <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
                                                     <Button Content="Changelog" Command="{Binding ChimManager.ChangelogCommand}" Tag="&#xE8A5;"
                                                             Style="{StaticResource GameCenter.ModAction.Row}"
-                                                            AutomationProperties.Name="CHIM (Beta) Changelog"
+                                                            AutomationProperties.Name="CHIM (4) Changelog"
                                                             AutomationProperties.HelpText="Show the notes of the newest CHIM beta release from GitHub." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
@@ -1398,14 +1405,14 @@
                                             <HeaderedContentControl Header="Logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
                                                     <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
-                                                            AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                            AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
                                                             AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
-                                                    <Button Content="Uninstall CHIM…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
-                                                            AutomationProperties.Name="Uninstall CHIM"
+                                                    <Button Content="Uninstall CHIM (4)…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
+                                                            AutomationProperties.Name="Uninstall CHIM (4)"
                                                             AutomationProperties.HelpText="Disable this server while retaining its files and saved data. Use Repair to enable it again. Asks for typed confirmation." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
@@ -1427,21 +1434,21 @@
                                                     </Grid>
                                                 </StackPanel>
                                             </HeaderedContentControl>
-                                            <Button Content="Repair CHIM" Command="{Binding ChimManager.RepairCommand}" Tag="&#xE90F;"
+                                            <Button Content="Repair CHIM (4)" Command="{Binding ChimManager.RepairCommand}" Tag="&#xE90F;"
                                                     Style="{StaticResource GameCenter.ModAction.OpenButton}" Margin="0,12,0,0"
-                                                    AutomationProperties.Name="Repair CHIM"
+                                                    AutomationProperties.Name="Repair CHIM (4)"
                                                     AutomationProperties.HelpText="Restore this server's files and database without deleting your data." />
                                             <HeaderedContentControl Header="Logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
                                                     <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
-                                                            AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                            AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
                                                             AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
                                                 <StackPanel>
-                                                    <Button Content="Uninstall CHIM…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
-                                                            AutomationProperties.Name="Uninstall CHIM"
+                                                    <Button Content="Uninstall CHIM (4)…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
+                                                            AutomationProperties.Name="Uninstall CHIM (4)"
                                                             AutomationProperties.HelpText="Disable this server while retaining its files and saved data. Use Repair to enable it again. Asks for typed confirmation." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
@@ -1463,7 +1470,7 @@
                                                 </Style>
                                             </HeaderedContentControl.Style>
                                             <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
-                                                    AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                    AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
                                                     AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
                                         </HeaderedContentControl>
                                     </StackPanel>
