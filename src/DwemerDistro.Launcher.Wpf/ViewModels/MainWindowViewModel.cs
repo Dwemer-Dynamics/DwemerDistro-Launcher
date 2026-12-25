@@ -320,6 +320,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         OpenReignLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("REIGN"));
         OpenLorkhanLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("LORKHAN"));
         OpenChimBetaLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("CHIM4"));
+        OpenChimBetaSkyrimVrLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("CHIM4_VR"));
         OpenStobeLogsCommand = new RelayCommand(() => OpenLocalGameLogLocation("STOBE"));
         OpenWikiCommand = new RelayCommand(() => _processRunner.OpenExternalUrl(LauncherConstants.WikiUrl));
         OpenCustomModCreationGuideCommand = new RelayCommand(() => _processRunner.OpenExternalUrl(LauncherConstants.CustomModCreationGuideUrl));
@@ -906,6 +907,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public RelayCommand OpenReignLogsCommand { get; }
     public RelayCommand OpenLorkhanLogsCommand { get; }
     public RelayCommand OpenChimBetaLogsCommand { get; }
+    public RelayCommand OpenChimBetaSkyrimVrLogsCommand { get; }
     public RelayCommand OpenStobeLogsCommand { get; }
     public RelayCommand OpenWikiCommand { get; }
     public RelayCommand OpenCustomModCreationGuideCommand { get; }
@@ -1735,6 +1737,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                 BuildChimSkyrimVrAgentLogCandidates(documentsFolder)),
             "CHIM4" => new LocalGameLogTarget("chim.log", "Skyrim",
                 BuildChimBetaLogCandidates(documentsFolder)),
+            "CHIM4_VR" => new LocalGameLogTarget("chim.log", "Skyrim VR",
+                BuildChimBetaVrLogCandidates(documentsFolder)),
             "DIALECTIC" => new LocalGameLogTarget("dialectic.log", "Fallout New Vegas",
                 BuildDialecticPluginLogCandidates(documentsFolder)),
             "STOBE" => new LocalGameLogTarget("Stobe.log", "Kenshi",
@@ -4322,7 +4326,21 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         {
             ("CHIM Skyrim AIAgent.log", BuildChimSkyrimAgentLogButtonCandidates(documents)),
             ("CHIM Skyrim VR AIAgent.log", BuildChimSkyrimVrAgentLogCandidates(documents)),
-            ("CHIM (4) Skyrim chim.log", BuildChimBetaLogCandidates(documents)),
+        };
+        foreach (var (edition, buildCandidates) in new (string, Func<string?, string, string[]>)[]
+                 { ("Skyrim", BuildChimBetaLogCandidates), ("Skyrim VR", BuildChimBetaVrLogCandidates) })
+        {
+            localLogGroups.Add(($"CHIM (4) {edition} chim.log", buildCandidates(documents, Chim4ActiveLogName)));
+            // The rotated part and the previous session's files exist only after a long or second session, so they are added only when present.
+            foreach (var logName in Chim4OlderLogNames)
+            {
+                var present = buildCandidates(documents, logName).Where(File.Exists).ToArray();
+                if (present.Length > 0) localLogGroups.Add(($"CHIM (4) {edition} {logName}", present));
+            }
+        }
+
+        localLogGroups.AddRange(
+        [
             ("Skyrim Papyrus.0.log", ExpandDocumentsLogTemplates([
                 @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log",
                 @"%USERPROFILE%\Documents\My Games\Skyrim.INI\Logs\Script\Papyrus.0.log",
@@ -4337,7 +4355,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             ("LORKHAN OpenMW Log", BuildLorkhanLogCandidates(documents)),
             ("REIGN Bannerlord Plugin Log", BuildReignModLogCandidates()),
             ("RE_Kenshi_log.txt", BuildStobeReKenshiLogCandidates(stobeCandidates))
-        };
+        ]);
 
         foreach (var (name, paths) in localLogGroups)
         {
@@ -4402,13 +4420,24 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
             [@"%USERPROFILE%\Documents\My Games\Skyrim VR\SKSE\AIAgent.log"],
             documentsFolder);
 
+    private const string Chim4ActiveLogName = "chim.log";
+
+    // The plugin rotates the active log to chim.1.log and keeps the previous session as chim.log.1 and chim.1.log.1.
+    private static readonly string[] Chim4OlderLogNames = ["chim.1.log", "chim.log.1", "chim.1.log.1"];
+
     /// <summary>The new CHIM plugin writes chim.log to the SKSE log folder of the game that loaded it.</summary>
-    internal static string[] BuildChimBetaLogCandidates(string? documentsFolder) =>
+    internal static string[] BuildChimBetaLogCandidates(string? documentsFolder, string logName = Chim4ActiveLogName) =>
         ExpandDocumentsLogTemplates(
             [
-                @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\SKSE\chim.log",
-                @"%USERPROFILE%\Documents\My Games\Skyrim.INI\SKSE\chim.log"
+                @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\SKSE\" + logName,
+                @"%USERPROFILE%\Documents\My Games\Skyrim.INI\SKSE\" + logName
             ],
+            documentsFolder);
+
+    /// <summary>Skyrim VR has its own SKSE log folder, so CHIM (4) gets a separate VR button like CHIM (Legacy).</summary>
+    internal static string[] BuildChimBetaVrLogCandidates(string? documentsFolder, string logName = Chim4ActiveLogName) =>
+        ExpandDocumentsLogTemplates(
+            [@"%USERPROFILE%\Documents\My Games\Skyrim VR\SKSE\" + logName],
             documentsFolder);
 
     /// <summary>

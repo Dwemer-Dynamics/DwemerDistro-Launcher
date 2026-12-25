@@ -1407,6 +1407,10 @@
                                                     <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
                                                             AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                                    <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
+                                                    <Button Content="Skyrim VR Logs" Command="{Binding OpenChimBetaSkyrimVrLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                            AutomationProperties.Name="Open CHIM (4) Skyrim VR Logs"
+                                                            AutomationProperties.HelpText="Show the local Skyrim VR chim.log in File Explorer. Does not start the game or server." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
@@ -1443,6 +1447,10 @@
                                                     <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
                                                             AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
                                                             AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                                    <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
+                                                    <Button Content="Skyrim VR Logs" Command="{Binding OpenChimBetaSkyrimVrLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                            AutomationProperties.Name="Open CHIM (4) Skyrim VR Logs"
+                                                            AutomationProperties.HelpText="Show the local Skyrim VR chim.log in File Explorer. Does not start the game or server." />
                                                 </StackPanel>
                                             </HeaderedContentControl>
                                             <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
@@ -1469,9 +1477,15 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </HeaderedContentControl.Style>
-                                            <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
-                                                    AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
-                                                    AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                            <StackPanel>
+                                                <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                        AutomationProperties.Name="Open CHIM (4) Skyrim Logs"
+                                                        AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                                <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
+                                                <Button Content="Skyrim VR Logs" Command="{Binding OpenChimBetaSkyrimVrLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                        AutomationProperties.Name="Open CHIM (4) Skyrim VR Logs"
+                                                        AutomationProperties.HelpText="Show the local Skyrim VR chim.log in File Explorer. Does not start the game or server." />
+                                            </StackPanel>
                                         </HeaderedContentControl>
                                     </StackPanel>
                                     <StackPanel x:Name="StobeDetails" Visibility="Collapsed">
