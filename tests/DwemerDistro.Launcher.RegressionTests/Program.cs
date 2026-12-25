@@ -691,7 +691,7 @@ finally
     var gameCatalog = GameProfile.CreateCatalog();
     Assert(gameCatalog.Count == 7 && gameCatalog.Select(game => game.Key).Distinct().Count() == 7,
         "The launcher rail must expose seven unique game profiles, including the new CHIM, LORKHAN, Reign and Mirthwood: Echoes.");
-    Assert(gameCatalog.Select(game => game.Key).SequenceEqual(["CHIM", "CHIM4", "LORKHAN", "DIALECTIC", "STOBE", "REIGN", "ECHOES"]),
+    Assert(gameCatalog.Select(game => game.Key).SequenceEqual(["CHIM4", "CHIM", "LORKHAN", "DIALECTIC", "STOBE", "REIGN", "ECHOES"]),
         "The game rail must use the dashboard product order.");
     Assert(ServerManagementService.TryParseGameKey("ECHOES") is null,
         "Mirthwood: Echoes installs through its own package installer, never through ddistro_server or Quickstart.");

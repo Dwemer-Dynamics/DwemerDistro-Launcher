@@ -1949,8 +1949,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
 
     private async Task OpenServerWebPageAsync(string gameKey)
     {
-        // The new CHIM keeps the internal key CHIM4; people see its product name.
-        var webPageName = gameKey == "CHIM4" ? "CHIM" : gameKey;
+        // The new CHIM keeps the internal key CHIM4; people see its product label.
+        var webPageName = gameKey == "CHIM4" ? "CHIM (4)" : gameKey;
         var url = ResolveServerWebPageUrl(gameKey);
         if (url is null)
         {
@@ -3060,8 +3060,11 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
                    "Are you sure?";
         }
 
+        // The Beta-only LORKHAN and new CHIM name their release as their picker does ("Beta", not "Dev").
         var branchLines = productsToUpdate
-            .Select(update => $"{update.Product.DisplayName} target branch: {ServerManagementService.ToBranchChoice(update.Branch)}")
+            .Select(update => update.Product.Product is ServerProduct.Lorkhan or ServerProduct.Chim
+                ? $"{update.Product.DisplayName} target release: {ServerManagerItemViewModel.ToReleaseName(update.Branch)}"
+                : $"{update.Product.DisplayName} target branch: {ServerManagementService.ToBranchChoice(update.Branch)}")
             .ToArray();
 
         // The setting is confirmed once in Settings but applies to every later update, so the
@@ -4319,7 +4322,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         {
             ("CHIM Skyrim AIAgent.log", BuildChimSkyrimAgentLogButtonCandidates(documents)),
             ("CHIM Skyrim VR AIAgent.log", BuildChimSkyrimVrAgentLogCandidates(documents)),
-            ("CHIM (Beta) Skyrim chim.log", BuildChimBetaLogCandidates(documents)),
+            ("CHIM (4) Skyrim chim.log", BuildChimBetaLogCandidates(documents)),
             ("Skyrim Papyrus.0.log", ExpandDocumentsLogTemplates([
                 @"%USERPROFILE%\Documents\My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log",
                 @"%USERPROFILE%\Documents\My Games\Skyrim.INI\Logs\Script\Papyrus.0.log",

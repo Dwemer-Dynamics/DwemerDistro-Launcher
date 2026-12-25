@@ -19,17 +19,17 @@ public sealed record GameProfile(
         return new[]
         {
             new GameProfile(
-                "CHIM",
-                "CHIM (Legacy)",
-                "Skyrim Special Edition / Skyrim VR",
-                "Meaningful conversations, memories, relationships, and unscripted life across Skyrim.",
+                "CHIM4", "CHIM (4)", "Skyrim Special Edition",
+                "The new CHIM, rebuilt for conversations, memories and life across Skyrim. Requires a new save.",
                 "pack://application:,,,/Assets/GameCenter/chim-hero.jpg",
                 "pack://application:,,,/Assets/GameCenter/chim-rail.jpg",
                 "pack://application:,,,/Assets/GameCenter/chim-icon.png",
                 "pack://application:,,,/Assets/GameCenter/chim-backdrop.jpg"),
             new GameProfile(
-                "CHIM4", "CHIM (Beta)", "Skyrim Special Edition",
-                "The new CHIM, rebuilt for conversations, memories and life across Skyrim. Requires a new save.",
+                "CHIM",
+                "CHIM (Legacy)",
+                "Skyrim Special Edition / Skyrim VR",
+                "Meaningful conversations, memories, relationships, and unscripted life across Skyrim.",
                 "pack://application:,,,/Assets/GameCenter/chim-hero.jpg",
                 "pack://application:,,,/Assets/GameCenter/chim-rail.jpg",
                 "pack://application:,,,/Assets/GameCenter/chim-icon.png",

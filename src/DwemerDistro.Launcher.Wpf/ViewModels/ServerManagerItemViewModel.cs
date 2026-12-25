@@ -440,7 +440,7 @@ public sealed class ServerManagerItemViewModel : ObservableObject
             ServerProduct.Dialectic => "Dialectic",
             ServerProduct.Reign => "Reign",
             ServerProduct.Lorkhan => "LORKHAN",
-            ServerProduct.Chim => "CHIM",
+            ServerProduct.Chim => "CHIM (4)",
             _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown server product.")
         };
     }
