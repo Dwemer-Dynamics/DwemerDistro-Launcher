@@ -1715,7 +1715,7 @@ finally
 
     // --- single-product update action -------------------------------------------------------
 
-    Assert(ServerManagerItemViewModel.BuildUpdateActionName(ServerProduct.Herika) == "Update CHIM"
+    Assert(ServerManagerItemViewModel.BuildUpdateActionName(ServerProduct.Herika) == "Update CHIM (Legacy)"
            && ServerManagerItemViewModel.BuildUpdateActionName(ServerProduct.Stobe) == "Update STOBE"
            && ServerManagerItemViewModel.BuildUpdateActionName(ServerProduct.Dialectic) == "Update Dialectic",
         "Each mod page must name its own update action after the rail product it is showing.");
