@@ -157,6 +157,10 @@
                 <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Stobe}" />
                 <Setter Property="FontWeight" Value="Normal" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding SelectedGame.Key}" Value="CHIM4">
+                <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Chim}" />
+                <Setter Property="FontWeight" Value="Normal" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding SelectedGame.Key}" Value="LORKHAN">
                 <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Chim}" />
                 <Setter Property="FontWeight" Value="Normal" />
@@ -198,6 +202,9 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding SelectedGame.Key}" Value="STOBE">
                 <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Stobe}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding SelectedGame.Key}" Value="CHIM4">
+                <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Chim}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding SelectedGame.Key}" Value="LORKHAN">
                 <Setter Property="FontFamily" Value="{StaticResource GameCenter.Font.Chim}" />

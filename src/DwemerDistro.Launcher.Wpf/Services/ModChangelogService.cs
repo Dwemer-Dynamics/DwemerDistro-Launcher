@@ -21,6 +21,8 @@ internal static class ModChangelogService
         "STOBE" => "Dwemer-Dynamics/STOBE",
         "DIALECTIC" => "Dwemer-Dynamics/Dialectic",
         "REIGN" => "Dwemer-Dynamics/Reign",
+        // The new CHIM ships only its beta, so its changelog always reads a pre-release.
+        "CHIM4" => "Dwemer-Dynamics/CHIM",
         "C3" => "Dwemer-Dynamics/mechwarrior-c3-standalone",
         "ECHOES" => "Dwemer-Dynamics/mirthwood-echoes",
         _ => null

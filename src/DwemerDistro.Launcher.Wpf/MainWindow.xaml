@@ -1310,6 +1310,163 @@
                                                     AutomationProperties.HelpText="Show the local OpenMW log in File Explorer. Does not start the game or server." />
                                         </HeaderedContentControl>
                                     </StackPanel>
+                                    <StackPanel x:Name="ChimBetaDetails" Visibility="Collapsed">
+                                        <!-- The branded title already sits under the artwork; this card only names the server. -->
+                                        <TextBlock Text="CHIM Server" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />
+                                        <Grid Height="52" Margin="0,8,0,10">
+                                            <Grid.RowDefinitions><RowDefinition Height="34" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Text="{Binding ChimManager.StatusText}" Foreground="{Binding ChimManager.StatusColor}"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                                       ToolTip="{Binding ChimManager.AccessibleStatusHelpText}"
+                                                       AutomationProperties.Name="CHIM Server status"
+                                                       AutomationProperties.HelpText="{Binding ChimManager.AccessibleStatusHelpText}"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                            <ProgressBar Grid.Row="1" Height="6" VerticalAlignment="Top"
+                                                         IsIndeterminate="{Binding ChimManager.IsBusy}"
+                                                         Background="#151515" BorderThickness="0"
+                                                         Foreground="{DynamicResource GameCenter.CopperStrong}"
+                                                         IsTabStop="False" Focusable="False"
+                                                         AutomationProperties.Name="CHIM Server operation progress">
+                                                <ProgressBar.Style>
+                                                    <Style TargetType="ProgressBar">
+                                                        <Setter Property="Opacity" Value="0" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ChimManager.IsBusy}" Value="True">
+                                                                <Setter Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ProgressBar.Style>
+                                            </ProgressBar>
+                                        </Grid>
+                                        <!-- Not installed: choose the release, then install. Open, update and rollback stay out of reach until the server exists. -->
+                                        <StackPanel Visibility="{Binding ChimManager.ShowNotInstalledActions, Converter={StaticResource BoolToVisibility}}">
+                                            <HeaderedContentControl Header="Install" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Grid Style="{StaticResource GameCenter.ModAction.ReleaseRow}">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="&#xE8EC;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource GameCenter.TextMuted}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="Release" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource GameCenter.Text}" VerticalAlignment="Center" />
+                                                        <ListBox Grid.Column="2" ItemsSource="{Binding ChimManager.Branches}" SelectedItem="{Binding ChimManager.SelectedBranch}"
+                                                                 Style="{StaticResource GameCenter.ModAction.ReleaseSelector}" Margin="8,4,0,4"
+                                                                 IsEnabled="{Binding ChimManager.CanInstall}"
+                                                                 AutomationProperties.Name="CHIM install release"
+                                                                 AutomationProperties.HelpText="Release used when CHIM is installed." />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                            <Button Content="Install CHIM" Command="{Binding ChimManager.InstallCommand}" Tag="&#xE896;"
+                                                    Style="{StaticResource GameCenter.ModAction.OpenButton}" Margin="0,12,0,0"
+                                                    AutomationProperties.Name="Install CHIM"
+                                                    AutomationProperties.HelpText="Download and install this server on the selected release. Nothing else is changed." />
+                                        </StackPanel>
+
+                                        <!-- Installed: copper Open, then Update (release and update), Files & logs, and Manage with the purge last.
+                                             The update row's DataContext is the manager so its style can watch IsUpdateAvailable. -->
+                                        <StackPanel Visibility="{Binding ChimManager.ShowInstalledActions, Converter={StaticResource BoolToVisibility}}">
+                                            <Button Content="Open CHIM" Command="{Binding OpenChimBetaCommand}"
+                                                    Style="{StaticResource GameCenter.ModAction.GoOpenButton}"
+                                                    AutomationProperties.Name="Open CHIM"
+                                                    AutomationProperties.HelpText="Open the CHIM server webpage in your browser. If it is unavailable, the launcher can start the server first." />
+                                            <HeaderedContentControl Header="Update" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Grid Style="{StaticResource GameCenter.ModAction.ReleaseRow}">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="&#xE8EC;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource GameCenter.TextMuted}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="Release" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource GameCenter.Text}" VerticalAlignment="Center" />
+                                                        <ListBox Grid.Column="2" ItemsSource="{Binding ChimManager.Branches}" SelectedItem="{Binding ChimManager.SelectedBranch}"
+                                                                 Style="{StaticResource GameCenter.ModAction.ReleaseSelector}" Margin="8,4,0,4"
+                                                                 IsEnabled="{Binding ChimManager.CanUseInstalledFeatures}"
+                                                                 AutomationProperties.Name="CHIM update release"
+                                                                 AutomationProperties.HelpText="Release used the next time this mod updates. Unavailable while another server, component, or system operation is running." />
+                                                    </Grid>
+                                                    <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
+                                                    <Button DataContext="{Binding ChimManager}"
+                                                            Content="{Binding UpdateActionName}" Command="{Binding UpdateCommand}"
+                                                            Style="{StaticResource GameCenter.ModAction.UpdateRow}"
+                                                            AutomationProperties.Name="{Binding UpdateActionName}"
+                                                            ToolTip="{Binding UpdateActionHelpText}"
+                                                            AutomationProperties.HelpText="{Binding UpdateActionHelpText}" />
+                                                    <Border Style="{StaticResource GameCenter.ModAction.RowSeparator}" />
+                                                    <Button Content="Changelog" Command="{Binding ChimManager.ChangelogCommand}" Tag="&#xE8A5;"
+                                                            Style="{StaticResource GameCenter.ModAction.Row}"
+                                                            AutomationProperties.Name="CHIM (Beta) Changelog"
+                                                            AutomationProperties.HelpText="Show the notes of the newest CHIM beta release from GitHub." />
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                            <!-- External mod page and local game logs never probe or start WSL, so they stay usable while the server is stopped or busy. -->
+                                            <HeaderedContentControl Header="Logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                            AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                            AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                            <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Button Content="Uninstall CHIM…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
+                                                            AutomationProperties.Name="Uninstall CHIM"
+                                                            AutomationProperties.HelpText="Disable this server while retaining its files and saved data. Use Repair to enable it again. Asks for typed confirmation." />
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                        </StackPanel>
+
+                                        <!-- Needs repair: choose the release and repair in place; logs next, the purge last under Manage. -->
+                                        <StackPanel Visibility="{Binding ChimManager.ShowRepairActions, Converter={StaticResource BoolToVisibility}}">
+                                            <HeaderedContentControl Header="Repair" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Grid Style="{StaticResource GameCenter.ModAction.ReleaseRow}">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="&#xE8EC;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource GameCenter.TextMuted}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="Release" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource GameCenter.Text}" VerticalAlignment="Center" />
+                                                        <ListBox Grid.Column="2" ItemsSource="{Binding ChimManager.Branches}" SelectedItem="{Binding ChimManager.SelectedBranch}"
+                                                                 Style="{StaticResource GameCenter.ModAction.ReleaseSelector}" Margin="8,4,0,4"
+                                                                 IsEnabled="{Binding ChimManager.CanRepair}"
+                                                                 AutomationProperties.Name="CHIM repair release"
+                                                                 AutomationProperties.HelpText="Release CHIM is repaired onto." />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                            <Button Content="Repair CHIM" Command="{Binding ChimManager.RepairCommand}" Tag="&#xE90F;"
+                                                    Style="{StaticResource GameCenter.ModAction.OpenButton}" Margin="0,12,0,0"
+                                                    AutomationProperties.Name="Repair CHIM"
+                                                    AutomationProperties.HelpText="Restore this server's files and database without deleting your data." />
+                                            <HeaderedContentControl Header="Logs" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                            AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                            AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                            <HeaderedContentControl Header="Manage" Style="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                <StackPanel>
+                                                    <Button Content="Uninstall CHIM…" Command="{Binding ChimManager.UninstallCommand}" Style="{StaticResource GameCenter.ModAction.DangerRow}"
+                                                            AutomationProperties.Name="Uninstall CHIM"
+                                                            AutomationProperties.HelpText="Disable this server while retaining its files and saved data. Use Repair to enable it again. Asks for typed confirmation." />
+                                                </StackPanel>
+                                            </HeaderedContentControl>
+                                        </StackPanel>
+                                        <!-- Log action while the state is Unknown (probe pending) or NotInstalled. Installed and
+                                             Repair carry their own copy, so this group collapses only then and
+                                             exactly one log action is visible in every state. -->
+                                        <HeaderedContentControl Header="Logs">
+                                            <HeaderedContentControl.Style>
+                                                <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource GameCenter.ModAction.RowGroup}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ChimManager.ShowInstalledActions}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ChimManager.ShowRepairActions}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </HeaderedContentControl.Style>
+                                            <Button Content="Skyrim Logs" Command="{Binding OpenChimBetaLogsCommand}" Style="{StaticResource GameCenter.ModAction.LogFileRow}"
+                                                    AutomationProperties.Name="Open CHIM (Beta) Skyrim Logs"
+                                                    AutomationProperties.HelpText="Show the local chim.log in File Explorer. Does not start the game or server." />
+                                        </HeaderedContentControl>
+                                    </StackPanel>
                                     <StackPanel x:Name="StobeDetails" Visibility="Collapsed">
                                         <!-- The branded title already sits under the artwork; this card only names the server. -->
                                         <TextBlock Text="StobeServer" Style="{StaticResource GameCenter.Caption}" FontWeight="SemiBold" />

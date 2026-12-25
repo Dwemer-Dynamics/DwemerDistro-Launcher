@@ -325,8 +325,9 @@ try
 
     Assert(DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=chim4 HTTP/1.1\r\n\r\n") == 8100
            && DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=skyrim HTTP/1.1\r\n\r\n") == 8081
-           && DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=chim HTTP/1.1\r\n\r\n") == 8081,
-        "CHIM discovery must keep the legacy Skyrim routes separate.");
+           && DiscoveryService.GetDiscoveryTargetPort("GET /discover?game=chim HTTP/1.1\r\n\r\n") == 8100
+           && DiscoveryService.GetDiscoveryTargetPort("GET /discover HTTP/1.1\r\n\r\n") == 8081,
+        "CHIM discovery (chim, or chim4 for older clients) must reach 8100 and keep the legacy Skyrim routes on 8081.");
     Assert(LauncherConstants.LorkhanProxyPort == 7514 && LauncherConstants.LorkhanServerPort == 8090,
         "LORKHAN must keep its dedicated launcher proxy and WSL server ports.");
     Assert(DiscoveryService.GetLoopbackDiscoveryTarget("GET /discover?game=lorkhan HTTP/1.1\r\n\r\n")
@@ -688,9 +689,9 @@ finally
     }
 
     var gameCatalog = GameProfile.CreateCatalog();
-    Assert(gameCatalog.Count == 6 && gameCatalog.Select(game => game.Key).Distinct().Count() == 6,
-        "The launcher rail must expose six unique game profiles, including LORKHAN, Reign and Mirthwood: Echoes.");
-    Assert(gameCatalog.Select(game => game.Key).SequenceEqual(["CHIM", "LORKHAN", "DIALECTIC", "STOBE", "REIGN", "ECHOES"]),
+    Assert(gameCatalog.Count == 7 && gameCatalog.Select(game => game.Key).Distinct().Count() == 7,
+        "The launcher rail must expose seven unique game profiles, including the new CHIM, LORKHAN, Reign and Mirthwood: Echoes.");
+    Assert(gameCatalog.Select(game => game.Key).SequenceEqual(["CHIM", "CHIM4", "LORKHAN", "DIALECTIC", "STOBE", "REIGN", "ECHOES"]),
         "The game rail must use the dashboard product order.");
     Assert(ServerManagementService.TryParseGameKey("ECHOES") is null,
         "Mirthwood: Echoes installs through its own package installer, never through ddistro_server or Quickstart.");
@@ -989,6 +990,19 @@ finally
            && ServerManagementService.ToBranchToken(ServerBranchChannel.Unstable) == "unstable"
            && MainWindowViewModel.ResolveServerWebPageUrl("LORKHAN") == "http://127.0.0.1:7514/LorkhanServer/ui/home.php",
         "LORKHAN lifecycle and webpage routing must use its own product and proxy.");
+    var chimBeta = new ServerManagerItemViewModel(ServerProduct.Chim, "CHIM4",
+        _ => Task.CompletedTask, _ => Task.CompletedTask, _ => Task.CompletedTask, _ => Task.CompletedTask);
+    chimBeta.SelectedBranch = "Main";
+    Assert(ServerManagementService.ToProductToken(ServerProduct.Chim) == "chim"
+           && ServerManagementService.GetPurgeToken(ServerProduct.Chim) == "PURGE-CHIM"
+           && ServerManagementService.ParseProduct("chim") == ServerProduct.Chim
+           && ServerManagementService.ParseProduct("chim4") == ServerProduct.Chim
+           && ServerManagementService.TryParseGameKey("CHIM4") == ServerProduct.Chim
+           && ServerManagementService.TryParseGameKey("CHIM") == ServerProduct.Herika
+           && chimBeta.Branches.SequenceEqual(["Dev"]) && chimBeta.SelectedBranch == "Dev" && !chimBeta.HasReleaseSwitch
+           && ServerManagementService.ToBranchDisplayName(chimBeta.SelectedBranch) == "Beta"
+           && ModChangelogService.RepositoryFor("CHIM4") == "Dwemer-Dynamics/CHIM",
+        "The new CHIM must use the chim product, accept chim4 for one release, offer only Beta and read its own changelog.");
     Assert(gameCatalog.Where(game => game.Key != "REIGN").All(game => game.HeroImageSource.EndsWith("-hero.jpg", StringComparison.Ordinal)
                                    && game.RailImageSource.EndsWith("-rail.jpg", StringComparison.Ordinal)),
         "Every game profile must use local hero and rail artwork.");
@@ -1073,12 +1087,12 @@ finally
            && MainWindowViewModel.ResolveNexusPageUrl("DIALECTIC") == "https://www.nexusmods.com/newvegas/mods/99233?tab=files"
            && MainWindowViewModel.ResolveNexusPageUrl("REIGN") == "https://www.nexusmods.com/mountandblade2bannerlord/mods/15175?tab=files",
         "Each Nexus button must open that mod's own Nexus page.");
-    Assert(gameCatalog.Where(game => game.Key is not ("LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key) is not null)
+    Assert(gameCatalog.Where(game => game.Key is not ("CHIM4" or "LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key) is not null)
            && MainWindowViewModel.ResolveNexusPageUrl("LORKHAN") is null,
         "Only mods with a configured Nexus page expose that external action.");
     Assert(MainWindowViewModel.ResolveNexusPageUrl("UNKNOWN") is null,
         "An unknown product must resolve to no Nexus page rather than another mod's page.");
-    Assert(gameCatalog.Where(game => game.Key is not ("LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key)!
+    Assert(gameCatalog.Where(game => game.Key is not ("CHIM4" or "LORKHAN" or "ECHOES")).All(game => MainWindowViewModel.ResolveNexusPageUrl(game.Key)!
             .StartsWith("https://www.nexusmods.com/", StringComparison.Ordinal)),
         "A Nexus button must open an external page, never a local server URL.");
     Assert(MainWindowViewModel.IsServerWebPageResponseUsable(HttpStatusCode.OK)

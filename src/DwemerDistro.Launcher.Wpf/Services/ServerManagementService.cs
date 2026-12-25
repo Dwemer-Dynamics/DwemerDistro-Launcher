@@ -212,6 +212,7 @@ public sealed class ServerManagementService(WslService wsl)
             ServerProduct.Dialectic => "dialectic",
             ServerProduct.Reign => "reign",
             ServerProduct.Lorkhan => "lorkhan",
+            ServerProduct.Chim => "chim",
             _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown server product.")
         };
     }
@@ -242,6 +243,7 @@ public sealed class ServerManagementService(WslService wsl)
             ServerProduct.Dialectic => "PURGE-DIALECTIC",
             ServerProduct.Reign => "PURGE-REIGN",
             ServerProduct.Lorkhan => "PURGE-LORKHAN",
+            ServerProduct.Chim => "PURGE-CHIM",
             _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown server product.")
         };
     }
@@ -289,6 +291,7 @@ public sealed class ServerManagementService(WslService wsl)
             ServerProduct.Dialectic => "DialecticServer",
             ServerProduct.Reign => "ReignServer",
             ServerProduct.Lorkhan => "LorkhanServer",
+            ServerProduct.Chim => "CHIM Server",
             _ => throw new ArgumentOutOfRangeException(nameof(product), product, "Unknown server product.")
         };
     }
@@ -303,6 +306,7 @@ public sealed class ServerManagementService(WslService wsl)
             "DIALECTIC" => ServerProduct.Dialectic,
             "REIGN" => ServerProduct.Reign,
             "LORKHAN" => ServerProduct.Lorkhan,
+            "CHIM4" => ServerProduct.Chim,
             _ => null
         };
     }
@@ -471,6 +475,8 @@ public sealed class ServerManagementService(WslService wsl)
             "dialectic" => ServerProduct.Dialectic,
             "reign" => ServerProduct.Reign,
             "lorkhan" => ServerProduct.Lorkhan,
+            // Core 1.0.43 names the product "chim" and still accepts "chim4" for one release.
+            "chim" or "chim4" => ServerProduct.Chim,
             _ => null
         };
     }
