@@ -197,6 +197,8 @@ public sealed partial class MainWindowViewModel
             QueueBackgroundTask("Reign version check", CheckReignServerUpdatesAsync, StartupVersionCheckTimeout);
         if (result.IsSuccess && LorkhanManager.IsInstalled)
             QueueBackgroundTask("Lorkhan version details", RefreshLorkhanVersionDetailsAsync, StartupVersionCheckTimeout);
+        if (result.IsSuccess && ChimManager.IsInstalled)
+            QueueBackgroundTask("CHIM version check", CheckChimServerUpdatesAsync, StartupVersionCheckTimeout);
         return result.IsSuccess;
     }
 
@@ -230,6 +232,40 @@ public sealed partial class MainWindowViewModel
                 BuildServerVersionStatusText("lorkhan", branch, FormatDateVersion(date), installed),
                 string.IsNullOrWhiteSpace(installed) || date is null ? "Yellow" : "LimeGreen", false);
         });
+    }
+
+    private const string ChimSourceGit = "git -c safe.directory=/opt/dwemerdistro/sources/CHIM -C /opt/dwemerdistro/sources/CHIM";
+
+    // The new CHIM is a Git checkout: its commit gives the build date, and an origin branch head the
+    // checkout does not already contain means an update is waiting. Nothing is fetched or changed.
+    private async Task CheckChimServerUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        var branch = ChimManager.InstalledBranch;
+        var installed = ChimManager.InstalledVersion;
+        if (!ChimManager.IsInstalled) return;
+
+        var dateResult = await _wsl.RunBashAsync(
+            ChimSourceGit + " log -1 --format=%cd --date=format:%Y%m%d",
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var date = dateResult.Succeeded ? dateResult.StandardOutput.Trim() : null;
+        if (date is not { Length: 8 } || !date.All(char.IsAsciiDigit)) date = null;
+        void Apply(bool updateAvailable) => RunOnUi(() =>
+        {
+            if (!ChimManager.IsInstalled || ChimManager.InstalledBranch != branch || ChimManager.InstalledVersion != installed) return;
+            ChimManager.ApplyVersionStatus(
+                BuildServerVersionStatusText("chim", branch, FormatDateVersion(date), installed, updateAvailable),
+                updateAvailable || string.IsNullOrWhiteSpace(installed) || date is null ? "Yellow" : "LimeGreen", updateAvailable);
+        });
+        Apply(false);
+
+        if (branch is null || !System.Text.RegularExpressions.Regex.IsMatch(branch, "^[A-Za-z0-9][A-Za-z0-9._/-]*$")) return;
+        var checkResult = await _wsl.RunBashAsync(
+            "remote=$(GIT_TERMINAL_PROMPT=0 timeout 20 " + ChimSourceGit + " ls-remote origin refs/heads/" + branch + " | cut -f1); " +
+            "[ -n \"$remote\" ] || exit 2; " +
+            "if " + ChimSourceGit + " cat-file -e \"$remote^{commit}\" 2>/dev/null && " +
+            ChimSourceGit + " merge-base --is-ancestor \"$remote\" HEAD; then echo current; else echo behind; fi",
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (checkResult.Succeeded && checkResult.StandardOutput.Trim() == "behind") Apply(true);
     }
 
     // Read the activated artifact so rollback and failed builds cannot report uninstalled source metadata.
