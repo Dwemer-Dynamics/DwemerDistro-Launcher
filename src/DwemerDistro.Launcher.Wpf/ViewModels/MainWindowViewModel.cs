@@ -290,6 +290,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
         UpdateSystemCommand = new AsyncRelayCommand(UpdateSystemAsync, CanRunSystemUpdateOperation);
         UpgradeDwemerDistroCommand = new AsyncRelayCommand(UpgradeDwemerDistroAsync,
             () => IsDebianUpgradeAvailable && _debianUpgradeRunningText is null && CanRunSystemUpdateOperation());
+        UpgradeDwemerDistroFromSettingsCommand = new AsyncRelayCommand(UpgradeDwemerDistroFromSettingsAsync, CanUpgradeDwemerDistroFromSettings);
         OpenServerFolderCommand = new RelayCommand(OpenServerFolder, CanAccessDistro);
         OpenFirstRunSetupCommand = new RelayCommand(OpenFirstRunSetupWindow, CanWriteDistro);
         InitializeLmStudioCommands();
@@ -883,6 +884,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     public AsyncRelayCommand ForceStopServerCommand { get; }
     public AsyncRelayCommand UpdateSystemCommand { get; }
     public AsyncRelayCommand UpgradeDwemerDistroCommand { get; }
+    public AsyncRelayCommand UpgradeDwemerDistroFromSettingsCommand { get; }
     public RelayCommand OpenServerFolderCommand { get; }
     public RelayCommand OpenFirstRunSetupCommand { get; }
     public AsyncRelayCommand SaveDashboardAutoOpenCommand { get; }
@@ -2458,6 +2460,7 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     {
         UpdateSystemCommand?.RaiseCanExecuteChanged();
         UpgradeDwemerDistroCommand?.RaiseCanExecuteChanged();
+        UpgradeDwemerDistroFromSettingsCommand?.RaiseCanExecuteChanged();
         CompactDistroCommand?.RaiseCanExecuteChanged();
         RaiseDatabaseMaintenanceCommandStates();
         ExportDistroCommand?.RaiseCanExecuteChanged();
