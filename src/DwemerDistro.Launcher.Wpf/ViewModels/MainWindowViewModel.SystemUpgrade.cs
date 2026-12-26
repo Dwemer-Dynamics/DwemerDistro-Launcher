@@ -367,6 +367,19 @@ public sealed partial class MainWindowViewModel
         ? $"Upgrade DwemerDistro to Debian 13. There isn't enough free disk space for it yet; {DebianUpgradeButtonText} shows what it needs."
         : $"Upgrade DwemerDistro to Debian 13. {DebianUpgradeButtonText} rechecks and asks before anything changes.";
 
+    /// <summary>The Settings card's status line: ready, under way, or in plain words why the upgrade is not offered.</summary>
+    public string DebianUpgradeSettingsStatus =>
+        _debianUpgradeRunningText is { } running ? running
+        : IsUpgradeProgressShown || _systemUpgradeBlocksWrites ? "An upgrade is under way or unfinished. Reopen the launcher to finish it."
+        : _debianUpgradeOffer switch
+        {
+            null => "Checking whether DwemerDistro can be upgraded...",
+            { Available: true, HasRoom: true } => "Ready to upgrade to Debian 13. It takes roughly 10-20 minutes, and you can review it before anything changes.",
+            { Available: true } => $"Not enough free disk space yet. {DebianUpgradeButtonText} shows how much it needs.",
+            { Advice: { } advice } => advice,
+            _ => "The upgrade isn't offered for this distro right now. Reopen the launcher to check again.",
+        };
+
     /// <summary>
     /// Refreshes the offer with <see cref="TrixieUpdateMigration.PreviewAsync"/>, which changes nothing. With rollout off,
     /// or a completed or unfinished journal, it makes no WSL call. The first offer of a launch raises one modeless notice.
@@ -376,14 +389,17 @@ public sealed partial class MainWindowViewModel
         TrixieUpgradeOffer offer;
         try
         {
-            offer = IsSystemUpgradePossiblyPending() && !_systemUpgradeBlocksWrites
-                ? await CreateSystemUpgradeMigration(null).PreviewAsync(cancellationToken).ConfigureAwait(false)
-                : TrixieUpgradeOffer.None("rollout off, or the journal is completed or unfinished");
+            offer = !IsSystemUpgradePossiblyPending()
+                ? TrixieUpgradeOffer.None("rollout off, or the journal is completed", TrixieUpgradeOffer.AlreadyUpgradedAdvice)
+                : _systemUpgradeBlocksWrites
+                ? TrixieUpgradeOffer.None("the journal is unfinished")
+                : await CreateSystemUpgradeMigration(null).PreviewAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
         {
             // A slow or failed preview only means nothing is offered yet; the release check still reports.
-            offer = TrixieUpgradeOffer.None("the read-only check did not finish (" + ex.GetType().Name + ")");
+            offer = TrixieUpgradeOffer.None("the read-only check did not finish (" + ex.GetType().Name + ")",
+                "The upgrade check didn't finish. Reopen the launcher to check again.");
         }
 
         if (!offer.Available && IsSystemUpgradeRolloutEnabled())
@@ -411,7 +427,9 @@ public sealed partial class MainWindowViewModel
     {
         OnPropertyChanged(nameof(IsDebianUpgradeAvailable));
         OnPropertyChanged(nameof(IsDebianUpgradeBarVisible));
+        OnPropertyChanged(nameof(DebianUpgradeSettingsStatus));
         UpgradeDwemerDistroCommand?.RaiseCanExecuteChanged();
+        UpgradeDwemerDistroFromSettingsCommand?.RaiseCanExecuteChanged();
     }
 
     private void SetDebianUpgradeRunningText(string? text)
@@ -419,7 +437,9 @@ public sealed partial class MainWindowViewModel
         _debianUpgradeRunningText = text;
         OnPropertyChanged(nameof(DebianUpgradeTopBarText));
         OnPropertyChanged(nameof(IsDebianUpgradeBarVisible));
+        OnPropertyChanged(nameof(DebianUpgradeSettingsStatus));
         UpgradeDwemerDistroCommand?.RaiseCanExecuteChanged();
+        UpgradeDwemerDistroFromSettingsCommand?.RaiseCanExecuteChanged();
     }
 
     /// <summary>Modeless and only navigates: its Upgrade DwemerDistro opens the same recheck and review as the top-bar button.</summary>
@@ -442,6 +462,32 @@ public sealed partial class MainWindowViewModel
         if (await ConfirmDebianUpgradeAsync().ConfigureAwait(true))
             await RunApprovedDebianUpgradeAsync().ConfigureAwait(true);
     }
+
+    /// <summary>
+    /// Settings' Upgrade DwemerDistro: the whole way from Debian 12 and PostgreSQL 15. When only a routine Update Distro
+    /// stands in the way (the tool, PostgreSQL 17 or Core's readiness), it runs that first, with its own confirmation,
+    /// then rechecks and continues to the same confirmation as the top bar. Nothing else is started when the recheck still
+    /// offers no upgrade; the status line says why.
+    /// </summary>
+    private async Task UpgradeDwemerDistroFromSettingsAsync()
+    {
+        if (!IsDebianUpgradeAvailable)
+        {
+            // The confirmation follows straight away, so the modeless "Upgrade available" notice would only repeat it.
+            Interlocked.Exchange(ref _debianUpgradeNoticeRaised, 1);
+            if (!await RunSystemUpdateAsync(requireConfirmation: true, sourceLabel: "System", migrationEntry: true).ConfigureAwait(true))
+                return;
+            await RefreshDebianUpgradeOfferAsync(_shutdownCts.Token).ConfigureAwait(true);
+            if (!IsDebianUpgradeAvailable)
+                return;
+        }
+
+        await UpgradeDwemerDistroAsync().ConfigureAwait(true);
+    }
+
+    private bool CanUpgradeDwemerDistroFromSettings() =>
+        _debianUpgradeRunningText is null && CanRunSystemUpdateOperation()
+        && (IsDebianUpgradeAvailable || (_debianUpgradeOffer is { NeedsDistroUpdate: true } && !_systemUpgradeBlocksWrites));
 
     /// <summary>True only for Upgrade DwemerDistro in the dialog, which accepts it only with no game or server running at the click.</summary>
     private async Task<bool> ConfirmDebianUpgradeAsync()

@@ -110,6 +110,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(DebianUpgradeTopBarText));
         OnPropertyChanged(nameof(DebianUpgradeAvailableText));
         OnPropertyChanged(nameof(IsDebianUpgradeBarVisible));
+        OnPropertyChanged(nameof(DebianUpgradeSettingsStatus));
     }
 
     /// <summary>Any thread. Nothing happens unless a run shows progress; a hidden window's state still follows.</summary>

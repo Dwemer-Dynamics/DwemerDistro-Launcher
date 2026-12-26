@@ -3176,6 +3176,30 @@
                             </Grid>
                         </Border>
 
+                        <!-- The whole upgrade from Debian 12 and PostgreSQL 15, always listed so players can find it. When a
+                             routine Update Distro is all that stands in the way it runs that first, then the same recheck and
+                             confirmation as the top bar's Upgrade DwemerDistro. Otherwise it is disabled and the status line
+                             says why in plain words. -->
+                        <Border x:Name="DebianUpgradeSection" Style="{StaticResource GameCenter.SettingRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="Upgrade DwemerDistro" Style="{StaticResource GameCenter.SettingRowTitle}" />
+                                    <TextBlock Text="Move DwemerDistro from Debian 12 and PostgreSQL 15 to Debian 13 and PostgreSQL 17. CHIM (4) needs it. A recovery copy is made before the Debian upgrade."
+                                               Style="{StaticResource GameCenter.SettingRowDescription}" />
+                                    <TextBlock Text="{Binding DebianUpgradeSettingsStatus}" Foreground="{DynamicResource GameCenter.TextMuted}"
+                                               FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                               AutomationProperties.Name="Debian 13 upgrade status"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Upgrade DwemerDistro" Command="{Binding UpgradeDwemerDistroFromSettingsCommand}"
+                                        Style="{StaticResource GameCenter.SettingRowButton}"
+                                        ToolTipService.ShowOnDisabled="True" ToolTip="{Binding DebianUpgradeSettingsStatus}"
+                                        AutomationProperties.Name="Upgrade DwemerDistro to Debian 13"
+                                        AutomationProperties.HelpText="{Binding DebianUpgradeSettingsStatus}" />
+                            </Grid>
+                        </Border>
+
                         <TextBlock Text="SETUP" Style="{StaticResource GameCenter.SectionHeading}" Margin="0,0,0,10" />
                         <Border Style="{StaticResource GameCenter.SettingRow}">
                             <Grid>

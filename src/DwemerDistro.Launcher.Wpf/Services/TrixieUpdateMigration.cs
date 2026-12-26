@@ -285,11 +285,18 @@ internal sealed record TrixieVolumeNeed(string Volume, long RequiredBytes, long 
 /// A fresh Debian 13 upgrade the user may be offered, from <see cref="TrixieUpdateMigration.PreviewAsync"/>. Null
 /// <see cref="Volumes"/> means none is offered, for <see cref="Reason"/>.
 /// </summary>
-internal sealed record TrixieUpgradeOffer(IReadOnlyList<TrixieVolumeNeed>? Volumes, string? Reason)
+/// <summary>
+/// <see cref="Advice"/> says in plain words why the upgrade is not offered, for Settings; <see cref="Reason"/> is for the log.
+/// <see cref="NeedsDistroUpdate"/> marks what a routine Update Distro fixes: the tool, PostgreSQL 17 or Core's readiness.
+/// </summary>
+internal sealed record TrixieUpgradeOffer(IReadOnlyList<TrixieVolumeNeed>? Volumes, string? Reason, string? Advice = null, bool NeedsDistroUpdate = false)
 {
     public bool Available => Volumes is not null;
     public bool HasRoom => Volumes is { } volumes && volumes.All(volume => volume.HasRoom);
-    internal static TrixieUpgradeOffer None(string reason) => new(null, reason);
+    internal const string RunUpdateDistroAdvice = "DwemerDistro needs a distro update first. Upgrade DwemerDistro runs it, then offers Debian 13.";
+    internal const string AlreadyUpgradedAdvice = "DwemerDistro is already on Debian 13. There is nothing to upgrade.";
+    internal static TrixieUpgradeOffer None(string reason, string? advice = null) => new(null, reason, advice);
+    internal static TrixieUpgradeOffer AfterDistroUpdate(string reason, string advice) => new(null, reason, advice, NeedsDistroUpdate: true);
 }
 
 /// <summary>Everything the upgrade does outside its own logic, so the orchestration runs against fakes.</summary>
@@ -411,34 +418,46 @@ internal sealed class TrixieUpdateMigration(
     {
         if (!rolloutEnabled()) return TrixieUpgradeOffer.None("rollout is off");
         var read = journal.Read();
-        if (read.Unreadable) return TrixieUpgradeOffer.None("the system upgrade journal can't be read");
+        if (read.Unreadable) return TrixieUpgradeOffer.None("the system upgrade journal can't be read", "The launcher couldn't read its upgrade record. Reopen the launcher to check again.");
         if (host.ReadRegistration(LauncherConstants.DistroName) is not { } current)
-            return TrixieUpgradeOffer.None("the distro's WSL registration could not be read");
+            return TrixieUpgradeOffer.None("the distro's WSL registration could not be read", "The launcher couldn't find DwemerDistro in WSL. Reopen the launcher to check again.");
         var previous = read.Journal is { } last && SameId(last.Registration, current) ? last : null;
         if (previous is not null && (TrixieJournalStore.IsBlocking(previous.Phase) || previous.Phase == TrixieJournalPhase.Completed))
-            return TrixieUpgradeOffer.None($"the journal is {previous.Phase}");
+            return TrixieUpgradeOffer.None($"the journal is {previous.Phase}", previous.Phase == TrixieJournalPhase.Completed
+                ? TrixieUpgradeOffer.AlreadyUpgradedAdvice
+                : "An upgrade is unfinished. Reopen the launcher to finish it.");
 
         Task<CommandResult> Root(string[] arguments) => host.RunAsRootAsync(LauncherConstants.DistroName, arguments, token);
         var probe = await Root(["sha256sum", ToolPath]).ConfigureAwait(false);
         var toolSha = probe.Succeeded ? probe.StandardOutput.Trim().Split(' ', 2)[0] : string.Empty;
-        if (!IsHex(toolSha, 64)) return TrixieUpgradeOffer.None("no Trixie maintenance tool is installed");
+        if (!IsHex(toolSha, 64)) return TrixieUpgradeOffer.AfterDistroUpdate("no Trixie maintenance tool is installed", TrixieUpgradeOffer.RunUpdateDistroAdvice);
         if (previous is { Phase: TrixieJournalPhase.Restored } restored && restored.ToolSha256 == toolSha)
-            return TrixieUpgradeOffer.None("an earlier attempt with this tool was restored");
+            return TrixieUpgradeOffer.None("an earlier attempt with this tool was restored",
+                "An earlier upgrade attempt was undone and your distro was restored. It is offered again after a newer distro update.");
         if (previous is { Phase: TrixieJournalPhase.Cancelled } cancelled && cancelled.ToolSha256 == toolSha
             && host.Now() - cancelled.UpdatedAt < CancelledRetryDelay)
-            return TrixieUpgradeOffer.None("Core refused the upgrade recently");
+            return TrixieUpgradeOffer.None("Core refused the upgrade recently", "DwemerDistro turned down an upgrade attempt recently. Try again later.");
         if (!(await Root(BuildToolProvenanceArguments()).ConfigureAwait(false)).Succeeded)
-            return TrixieUpgradeOffer.None("the installed tool is not a version Core shipped");
+            return TrixieUpgradeOffer.AfterDistroUpdate("the installed tool is not a version Core shipped", TrixieUpgradeOffer.RunUpdateDistroAdvice);
         var pg17 = await Root(Pg17UpdateMigration.BuildStatusArguments()).ConfigureAwait(false);
         if (!pg17.Succeeded || Pg17UpdateMigration.ParseStatus(pg17.StandardOutput) != Pg17Status.Current)
-            return TrixieUpgradeOffer.None("PostgreSQL 17 is not verified current");
+            return TrixieUpgradeOffer.AfterDistroUpdate("PostgreSQL 17 is not verified current",
+                "The database is still on PostgreSQL 15. Upgrade DwemerDistro moves it to PostgreSQL 17 first, then offers Debian 13.");
         var statusResult = await Root(BuildStatusArguments()).ConfigureAwait(false);
-        if ((statusResult.Succeeded ? ParseReply(statusResult.StandardOutput) : null) is not
-            { State: "needed", Release: "12", Codename: "" or SourceCodename, Fence: not true })
-            return TrixieUpgradeOffer.None("Core does not report the upgrade as needed");
+        var status = statusResult.Succeeded ? ParseReply(statusResult.StandardOutput) : null;
+        if (status is not { State: "needed", Release: "12", Codename: "" or SourceCodename, Fence: not true })
+        {
+            var reason = $"Core does not report the upgrade as needed ({status?.State ?? "no status"})";
+            return status?.State switch
+            {
+                "not-needed" or "current" => TrixieUpgradeOffer.None(reason, TrixieUpgradeOffer.AlreadyUpgradedAdvice),
+                "deferred" or null => TrixieUpgradeOffer.AfterDistroUpdate(reason, TrixieUpgradeOffer.RunUpdateDistroAdvice),
+                _ => TrixieUpgradeOffer.None(reason, "The upgrade isn't offered for this distro right now. Reopen the launcher to check again."),
+            };
+        }
 
         var usedBytes = ParseUsedBytes((await Root(["sh", "-c", UsedBytesReadScript]).ConfigureAwait(false)).StandardOutput);
-        if (usedBytes is not > 0) return TrixieUpgradeOffer.None("the distro's used space could not be read");
+        if (usedBytes is not > 0) return TrixieUpgradeOffer.None("the distro's used space could not be read", "The launcher couldn't measure DwemerDistro's size. Reopen the launcher to check again.");
         // Read-only: the backup folder is not created here, so its volume is read from the nearest folder that exists.
         var backupProbe = host.BackupDirectory;
         while (!Directory.Exists(backupProbe) && Path.GetDirectoryName(backupProbe) is { } parent) backupProbe = parent;
@@ -446,9 +465,11 @@ internal sealed class TrixieUpdateMigration(
         if (host.ReadVolumeFreeSpace(backupProbe) is not { } backupVolume
             || host.ReadVolumeFreeSpace(current.DiskPath) is not { } diskVolume
             || host.ReadVolumeFreeSpace(recoveryParent) is not { } recoveryVolume)
-            return TrixieUpgradeOffer.None("the free space of the backup and distro volumes could not be read");
+            return TrixieUpgradeOffer.None("the free space of the backup and distro volumes could not be read",
+                "The launcher couldn't read your drives' free space. Reopen the launcher to check again.");
         if (!string.Equals(diskVolume.Volume, recoveryVolume.Volume, StringComparison.OrdinalIgnoreCase))
-            return TrixieUpgradeOffer.None($"the folder beside the distro ({recoveryParent}) is not on the volume that holds its virtual disk");
+            return TrixieUpgradeOffer.None($"the folder beside the distro ({recoveryParent}) is not on the volume that holds its virtual disk",
+                $"The upgrade needs the folder beside DwemerDistro ({recoveryParent}) on the same drive as its virtual disk.");
         return new TrixieUpgradeOffer(
             TrixieSpacePlan.Needs(usedBytes.Value, TrixieSpacePlan.MinimumUpgradeBytes, backupVolume, diskVolume, recoveryVolume), null);
     }
