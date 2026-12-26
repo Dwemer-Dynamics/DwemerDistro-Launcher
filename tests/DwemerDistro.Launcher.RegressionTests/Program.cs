@@ -2752,7 +2752,7 @@ finally
                && pg17Stopped.SpaceChecks == 0 && !pg17Stopped.Calls.Any(call => call.Contains("auto"))
                && pg17Stopped.WaitEvents.SequenceEqual([1, 0]),
             "Stopping the wait must postpone the upgrade, change nothing, and keep the update unfinished.");
-        Assert(MainWindowViewModel.DescribeDatabaseUpdateFailure(pg17Stopped.Result).Contains("run Update Distro in Settings > First-Time Setup again", StringComparison.Ordinal)
+        Assert(MainWindowViewModel.DescribeDatabaseUpdateFailure(pg17Stopped.Result).Contains("run Update Distro in Settings again", StringComparison.Ordinal)
                && MainWindowViewModel.BuildUpdateDatabaseStatus(pg17Stopped.Result, waited: true) is { } pg17Postponed
                && pg17Postponed.Text.Contains("Nothing was changed", StringComparison.Ordinal),
             "A postponed upgrade must say nothing changed and how it finishes.");
@@ -4098,7 +4098,7 @@ finally
             .Contains("repairs a distro that cannot report it", StringComparison.Ordinal),
         "The unknown state must point at Update Distro as the recovery action.");
     Assert(MainWindowViewModel.BuildSystemStatusText(SystemUpdateAvailability.Failed, null, null)
-            .Contains("Run Update Distro in Settings > First-Time Setup to retry", StringComparison.Ordinal),
+            .Contains("Run Update Distro in Settings to retry", StringComparison.Ordinal),
         "A failed update must offer a retry that still exists instead of going quiet.");
 
     // The badge is a glyph, so the top button's signal survives a display that drops its colour.
@@ -4246,7 +4246,7 @@ finally
            && coreNotice.Details.Contains("[redacted]", StringComparison.Ordinal)
            && !coreNotice.Details.Contains("hf_abcdefghijklmnopqrstuvwxyz", StringComparison.Ordinal)
            && coreNotice.NextStep.Contains("Reopen the launcher to retry", StringComparison.Ordinal)
-           && coreNotice.NextStep.Contains("Settings > First-Time Setup", StringComparison.Ordinal)
+           && coreNotice.NextStep.Contains("Update Distro in Settings", StringComparison.Ordinal)
            && coreNotice.NextStep.Contains("Show the console", StringComparison.Ordinal),
         "A failed startup sync must reuse the redacted stage/exit summary and point to a retry that still exists, without retrying.");
     var timeoutNotice = MainWindowViewModel.BuildStartupDistroUpdateNotice(SystemUpdateRunResult.TimedOut, null, null, false, false);

@@ -346,9 +346,7 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Opens Settings at First-Time Setup, whose Update Distro step is the manual retry. Opening it changes nothing on its own.
-    /// </summary>
+    /// <summary>Opens Settings at the distro section and focuses Update Distro; pressing it still asks first.</summary>
     private void ShowSystemUpdateSettings()
     {
         SettingsNavButton.IsChecked = true;
@@ -359,9 +357,9 @@ public partial class MainWindow : Window
                 return;
             }
 
-            FirstTimeSetupButton.BringIntoView();
-            // Disabled while another operation runs or an unfinished Debian upgrade blocks writes; the row stays in view.
-            FirstTimeSetupButton.Focus();
+            DistroUpdateSection.BringIntoView();
+            // Disabled while another operation runs or an unfinished Debian upgrade blocks writes; the section stays in view.
+            UpdateDistroButton.Focus();
         });
     }
 

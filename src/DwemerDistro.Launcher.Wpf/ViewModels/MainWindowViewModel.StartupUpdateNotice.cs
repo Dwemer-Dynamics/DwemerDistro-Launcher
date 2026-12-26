@@ -30,7 +30,7 @@ internal sealed record StartupDistroUpdateNotice(string Title, string Heading, s
 
 /// <summary>
 /// The one notice the automatic launcher-version sync may raise. It only explains; it never retries. Reopening the launcher
-/// retries the sync, and Update Distro in Settings > First-Time Setup is the manual retry behind the same operation gate.
+/// retries the sync, and Update Distro in Settings is the manual retry behind the same operation gate.
 /// </summary>
 public sealed partial class MainWindowViewModel
 {

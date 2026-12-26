@@ -118,8 +118,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     internal const string SystemUpdateDefaultButtonText = "Update Distro";
     internal const string SystemUpdateAvailableButtonText = "Distro Update Available";
     internal const string DebianUpgradeButtonText = "Upgrade DwemerDistro";
-    // Where a routine update is retried by hand now that Settings has no Update Distro card of its own.
-    internal const string SystemUpdateRetryReference = "Update Distro in Settings > First-Time Setup";
+    // Where a routine update is retried by hand.
+    internal const string SystemUpdateRetryReference = "Update Distro in Settings";
 
     // Segoe MDL2 Assets, the icon font the rail and caption buttons already use. The badge is a
     // shape, so the top button's signal never rests on colour alone.
@@ -2521,9 +2521,8 @@ echo "CHIM-MCP installed. It is retired and does not start with DwemerDistro; to
     }
 
     /// <summary>
-    /// The confirmed routine update and recovery action. No Settings card binds it any more; First-Time Setup's Update Distro
-    /// step and the reopen sync are the routine retries. It never starts a fresh Debian 13 upgrade; that is the top bar's
-    /// Upgrade DwemerDistro, which asks first.
+    /// Settings' Update Distro: the routine update and the recovery action. It never starts a fresh Debian 13 upgrade;
+    /// that is the top bar's Upgrade DwemerDistro, which asks first.
     /// </summary>
     private async Task UpdateSystemAsync()
     {
@@ -5060,7 +5059,7 @@ fi
                 FinishCompactDistro(
                     false, false, "Disk file not found",
                     "The launcher could not safely locate the distro's disk file. Nothing was deleted or stopped.\n\n" +
-                    "Restart Windows and try again. If the problem continues, run Update Distro in Settings > First-Time Setup first.");
+                    "Restart Windows and try again. If the problem continues, run Update Distro in Settings first.");
                 return;
             }
 
@@ -5074,11 +5073,11 @@ fi
             var cleanupProbe = await _wsl.RunBashAsync(DistroStorageProbeCommand, user: "root").ConfigureAwait(true);
             if (!cleanupProbe.Succeeded)
             {
-                SetCompactDistroStatus("Run Update Distro in Settings > First-Time Setup, then run Compact Distro again.", CompactDistroWarningColor);
+                SetCompactDistroStatus("Run Update Distro in Settings, then run Compact Distro again.", CompactDistroWarningColor);
                 FinishCompactDistro(
                     false, true, "Update DwemerDistro first",
                     "This installation does not have the safe storage cleanup tool yet.\n\n" +
-                    "Run Update Distro in Settings > First-Time Setup, then run Compact Distro again. Nothing was deleted or stopped.");
+                    "Run Update Distro in Settings, then run Compact Distro again. Nothing was deleted or stopped.");
                 return;
             }
 
