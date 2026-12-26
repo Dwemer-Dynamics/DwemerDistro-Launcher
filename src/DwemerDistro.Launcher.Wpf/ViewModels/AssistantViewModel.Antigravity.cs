@@ -16,7 +16,7 @@ public sealed partial class AssistantViewModel
     internal const string AntigravityEngine = "antigravity";
     internal const string AntigravityRole = "Antigravity";
     internal const string AntigravityCoreTooOldText =
-        "Update DwemerDistro Core to use Antigravity. Run Update Distro in Settings > First-Time Setup, then Connect again.";
+        "Update DwemerDistro Core to use Antigravity. Run Update Distro in Settings, then Connect again.";
     internal const string AntigravityDefaultModel = AntigravityTurnProcess.AntigravityDefaultModel;
 
     /// <summary>Antigravity's own default first; the rest are used only when the signed-in account offers them.</summary>

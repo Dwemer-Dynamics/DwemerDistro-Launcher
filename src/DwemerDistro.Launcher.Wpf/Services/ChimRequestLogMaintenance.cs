@@ -29,7 +29,7 @@ internal static class ChimRequestLogMaintenance
 
     internal const string ToolTooOldMessage =
         "This distro's database maintenance tool cannot clear CHIM request logs yet. Run Update Distro in " +
-        "Settings > First-Time Setup to install the current tool, then try again. Nothing was changed.";
+        "Settings to install the current tool, then try again. Nothing was changed.";
 
     internal static string[] BuildPreviewArguments() => [Pg17UpdateMigration.ToolPath, PreviewVerb];
 
