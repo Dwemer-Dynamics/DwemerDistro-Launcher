@@ -54,6 +54,7 @@ public sealed partial class AssistantViewModel
     private string _claudeStatusText = "Not checked";
     // The broker's tools for the open Claude thread, from ddistro/external/thread/start or resume, passed verbatim to the relay.
     private JsonElement _claudeTools;
+    private string _localAssistantInstructions = string.Empty;
     private ClaudeChat? _claudeChat;
     // The running local-CLI turn: Claude Code or Antigravity, whichever provider is open.
     private IExternalCliTurn? _claudeTurn;
@@ -199,6 +200,7 @@ public sealed partial class AssistantViewModel
         TaskText = "No task yet";
         _claudeChat = null;
         _claudeTools = default;
+        _localAssistantInstructions = string.Empty;
         // Another provider's or chat's key read and binding never carry over; a read still running is dropped when it returns.
         _openRouterChat = null;
         _openRouterKeyCheck++;
@@ -350,6 +352,8 @@ public sealed partial class AssistantViewModel
             throw new AppServerException(0, $"DwemerDistro did not declare usable tools for {LocalProviderName}, so the session was closed.");
         }
         _claudeTools = tools.Clone();
+        // Core supplies the same base and mod lookup rules it uses for its own engines. Older versions omit them.
+        _localAssistantInstructions = AssistantCliService.GetString(result, "assistantInstructions");
         if (!resumed && _threadId is { } replaced && replaced != threadId) KeepSuperseded(replaced);
         _threadToolRevision = _toolRevision;
         _threadId = threadId;
@@ -505,16 +509,19 @@ public sealed partial class AssistantViewModel
         try
         {
             var relay = AssistantMcpRelay.Start(_claudeTools, threadId, turnId, AssistantMcpRelay.ForBroker(client));
+            var instructions = InstructionsFor(ActiveToolRevision);
+            if (_localAssistantInstructions.Length > 0)
+                instructions = _localAssistantInstructions + "\n\n" + instructions;
             void Notify(string method, JsonElement parameters) => Post(generation, () => OnNotification(method, parameters));
             if (IsAntigravity)
             {
-                var request = new AntigravityTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, InstructionsFor(ActiveToolRevision), input);
+                var request = new AntigravityTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, instructions, input);
                 process = AntigravityTurnProcess.Start(request, relay, threadId, turnId, Notify, _claudeRunner!, chats?.LocalAppDataDirectory,
                     session => _dispatcher.BeginInvoke(() => RecordLocalSessionStarted(chats, threadId, chat.SessionId, session)));
             }
             else
             {
-                var request = new ClaudeTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, null, InstructionsFor(ActiveToolRevision), input);
+                var request = new ClaudeTurnRequest(code.ExecutablePath, chat.SessionId, chat.SessionStarted, model, null, instructions, input);
                 process = ClaudeTurnProcess.Start(request, relay, threadId, turnId, Notify, _claudeRunner!, chats?.LocalAppDataDirectory,
                     session => _dispatcher.BeginInvoke(() => RecordLocalSessionStarted(chats, threadId, session, session)));
             }
