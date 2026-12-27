@@ -117,7 +117,7 @@ public sealed partial class AssistantViewModel : ObservableObject
     private const int MaxCarriedMessages = 8;
     private const int MaxCarriedMessageChars = 1500;
     // Operations of the read tool shown in activity lines; anything else reads as "read".
-    private static readonly string[] ToolOperations = ["inventory", "status", "models", "logs", "health", "performance", "model_options", "update_check",
+    private static readonly string[] ToolOperations = ["inventory", "status", "models", "logs", "health", "performance", "model_options", "update_check", "guide",
         "propose_restart", "propose_model_change", "propose_model_rollback", "checkout_files", "propose_file_change", "propose_file_undo",
         "propose_service", "access", "services"];
     // An explore operation or root named in an activity line: a short lowercase token, so no path, query or value is shown.
